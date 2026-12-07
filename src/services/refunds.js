@@ -1,0 +1,268 @@
+import {
+  buildOriginUrl,
+  buildSecureV2ApiUrl,
+  requestDashboardApi,
+  requestDashboardMutation,
+} from './api'
+import { formatBytes, formatCents, formatTimestamp } from '../utils/format'
+
+/**
+ * 自助退款（admin/refund/*）：用户在付款后限时、限流量内申请的全额退款。
+ * 群里的机器人和这里走的是同一套后端动作，两边谁先处理都行，状态以后端为准。
+ * 金额一律是后端的「分」。
+ */
+
+export const REFUND_STATUS = {
+  pending: { text: '待处理', type: 'warning' },
+  processing: { text: '处理中', type: 'primary' },
+  refunded: { text: '已退款', type: 'success' },
+  rejected: { text: '已拒绝', type: 'danger' },
+  cancelled: { text: '用户已撤销', type: 'info' },
+}
+
+export const REFUND_REASON = {
+  not_working: '无法使用',
+  too_slow: '速度不理想',
+  wrong_plan: '买错套餐',
+  no_longer_needed: '不再需要',
+  other: '其他',
+}
+
+const TIMELINE_ACTION = {
+  requested: '用户提交申请',
+  claimed: '认领',
+  released: '释放',
+  refunded: '确认已退款',
+  rejected: '拒绝',
+  cancelled: '用户撤销申请',
+}
+
+export function createEmptyRefundsPagination() {
+  return { page: 1, pageSize: 15, total: 0 }
+}
+
+// 用户自己做的动作不再重复写一遍邮箱（详情顶部已经有了），工作人员的动作带上是谁做的
+const USER_ACTIONS = ['requested', 'cancelled']
+
+function normalizeTimeline(entry) {
+  const action = String(entry?.action || '')
+  const actionText = TIMELINE_ACTION[action] || action
+  const actor = String(entry?.actor || '')
+  return {
+    at: formatTimestamp(entry?.at),
+    action,
+    actionText,
+    actor,
+    text: actor && !USER_ACTIONS.includes(action) ? `${actor} ${actionText}` : actionText,
+    note: String(entry?.note || ''),
+  }
+}
+
+// 列表里用的短时间：同一年的不重复写年份
+function formatShortTime(value) {
+  const full = formatTimestamp(value)
+  if (full === '--') return full
+  return full.startsWith(`${new Date().getFullYear()}-`) ? full.slice(5) : full
+}
+
+export function normalizeRefund(raw) {
+  const status = String(raw?.status || 'pending')
+  const statusInfo = REFUND_STATUS[status] || { text: raw?.status_label || status, type: 'info' }
+  const symbol = String(raw?.currency_symbol || '¥')
+  const money = function money(value) { return `${symbol}${formatCents(value)}` }
+  const reason = String(raw?.reason || '')
+  const paidAt = Number(raw?.paid_at || 0)
+  const requestedAt = Number(raw?.requested_at || 0)
+  const used = Number(raw?.traffic_used || 0)
+  const limit = Number(raw?.traffic_limit || 0)
+  const user = raw?.user || {}
+  const doc = raw?.document || null
+
+  return {
+    id: Number(raw?.id || 0),
+    refundNo: String(raw?.refund_no || '--'),
+    status,
+    statusText: statusInfo.text,
+    statusType: statusInfo.type,
+    isOpen: status === 'pending' || status === 'processing',
+    tradeNo: String(raw?.trade_no || ''),
+    orderId: Number(raw?.order_id || 0),
+    orderTypeText: String(raw?.order_type_label || ''),
+    periodText: String(raw?.period_label || raw?.period || ''),
+    planName: String(raw?.plan_name || '--'),
+    amountTotal: Number(raw?.amount_total || 0),
+    amountCash: Number(raw?.amount_cash || 0),
+    amountHandling: Number(raw?.amount_handling || 0),
+    amountBalance: Number(raw?.amount_balance || 0),
+    amountTotalText: money(raw?.amount_total),
+    amountCashText: money(raw?.amount_cash),
+    amountHandlingText: money(raw?.amount_handling),
+    amountBalanceText: money(raw?.amount_balance),
+    paymentName: String(raw?.payment_name || ''),
+    callbackNo: String(raw?.callback_no || ''),
+    paidAt: formatTimestamp(paidAt),
+    requestedAt: formatTimestamp(requestedAt),
+    requestedShort: formatShortTime(requestedAt),
+    claimedAt: formatTimestamp(raw?.claimed_at),
+    resolvedAt: formatTimestamp(raw?.resolved_at),
+    // 付款后多久申请的：越接近窗口上限越值得多看一眼
+    hoursAfterPaid: paidAt && requestedAt ? Math.max(0, (requestedAt - paidAt) / 3600) : null,
+    windowHours: Number(raw?.window_hours || 0),
+    trafficUsed: used,
+    trafficLimit: limit,
+    trafficUsedText: formatBytes(used),
+    trafficLimitText: formatBytes(limit),
+    trafficPercent: limit > 0 ? Math.min(100, Math.round((used / limit) * 100)) : 0,
+    reason,
+    reasonText: REFUND_REASON[reason] || reason,
+    reasonNote: String(raw?.reason_text || ''),
+    userId: Number(user?.id || 0),
+    userEmail: String(user?.email || '--'),
+    userRegisteredAt: formatTimestamp(user?.registered_at),
+    userBanned: Boolean(user?.banned),
+    userPaidOrders: Number(user?.paid_orders || 0),
+    userPaidTotalText: money(user?.paid_total),
+    userRefundCount: Number(user?.refund_count || 0),
+    handlerName: String(raw?.handler_name || ''),
+    rejectCode: String(raw?.reject_code || ''),
+    rejectReason: String(raw?.reject_reason || ''),
+    gatewayRefundNo: String(raw?.gateway_refund_no || ''),
+    paymentCheck: raw?.payment_check
+      ? { label: String(raw.payment_check.label || ''), abnormal: Boolean(raw.payment_check.abnormal) }
+      : null,
+    commissionSummary: String(raw?.commission?.summary || ''),
+    warnings: Array.isArray(raw?.warnings) ? raw.warnings.map(String) : [],
+    timeline: (Array.isArray(raw?.timeline) ? raw.timeline : []).map(normalizeTimeline),
+    // 只有详情接口带：退款凭证 PDF（签名直链）
+    document: doc
+      ? {
+          id: Number(doc.id || 0),
+          docNo: String(doc.doc_no || ''),
+          downloadUrl: doc.download_path ? buildOriginUrl(doc.download_path) : '',
+          sentAt: formatTimestamp(doc.sent_at),
+          channel: String(doc.channel || ''),
+        }
+      : null,
+    inTelegram: Boolean(raw?.tg_message_id),
+  }
+}
+
+export async function fetchManagedRefunds(options = {}) {
+  const current = Number(options.page || 1)
+  const pageSize = Number(options.pageSize || 15)
+  const body = { current, pageSize }
+  if (options.status) body.status = options.status
+  if (options.keyword) body.keyword = options.keyword
+
+  const payload = await requestDashboardMutation(buildSecureV2ApiUrl('refund/fetch'), body)
+  const list = Array.isArray(payload?.data) ? payload.data : []
+  return {
+    list: list.map(normalizeRefund),
+    pagination: { page: current, pageSize, total: Number(payload?.total ?? 0) },
+  }
+}
+
+export async function fetchRefundStats() {
+  const payload = await requestDashboardApi(buildSecureV2ApiUrl('refund/stats'))
+  const data = payload?.data ?? {}
+  const symbol = String(data.currency_symbol || '¥')
+  const requested = Number(data.requested_30d || 0)
+  const refunded = Number(data.refunded_30d_count || 0)
+  return {
+    pendingCount: Number(data.pending_count || 0),
+    pendingAmountText: `${symbol}${formatCents(data.pending_amount)}`,
+    processingCount: Number(data.processing_count || 0),
+    processingAmountText: `${symbol}${formatCents(data.processing_amount)}`,
+    oldestOpenAt: data.oldest_open_at ? Number(data.oldest_open_at) : null,
+    todayRequested: Number(data.today_requested || 0),
+    requested30d: requested,
+    refunded30dCount: refunded,
+    refunded30dAmountText: `${symbol}${formatCents(data.refunded_30d_amount)}`,
+    refunded30dCashText: `${symbol}${formatCents(data.refunded_30d_cash)}`,
+    rejected30dCount: Number(data.rejected_30d_count || 0),
+    cancelled30dCount: Number(data.cancelled_30d_count || 0),
+    serverTime: Number(data.server_time || 0),
+  }
+}
+
+export async function fetchRefundDetail(id) {
+  const payload = await requestDashboardApi(buildSecureV2ApiUrl('refund/detail', [['id', id]]))
+  return normalizeRefund(payload?.data)
+}
+
+async function act(path, body) {
+  const payload = await requestDashboardMutation(buildSecureV2ApiUrl(path), body)
+  return normalizeRefund(payload?.data)
+}
+
+export function claimRefund(id) {
+  return act('refund/claim', { id: Number(id) })
+}
+
+export function releaseRefund(id) {
+  return act('refund/release', { id: Number(id) })
+}
+
+export function completeRefund(id, gatewayRefundNo = '') {
+  const body = { id: Number(id) }
+  if (String(gatewayRefundNo || '').trim()) body.gateway_refund_no = String(gatewayRefundNo).trim()
+  return act('refund/complete', body)
+}
+
+export function rejectRefund(id, code, text = '') {
+  const body = { id: Number(id), code: String(code) }
+  if (String(text || '').trim()) body.text = String(text).trim()
+  return act('refund/reject', body)
+}
+
+function normalizeConfig(data) {
+  const s = data?.settings ?? {}
+  const types = Array.isArray(s.refund_order_types) ? s.refund_order_types.map(Number) : [1]
+  return {
+    settings: {
+      enabled: Boolean(s.refund_enable),
+      windowHours: Number(s.refund_window_hours ?? 48),
+      trafficLimitMb: Number(s.refund_traffic_limit_mb ?? 1024),
+      // 1 = 新购，2 = 续费
+      includeRenewal: types.includes(2),
+      maxPerUser: Number(s.refund_max_per_user ?? 1),
+      feeRefundable: Boolean(s.refund_fee_refundable),
+      remindHours: Number(s.refund_remind_hours ?? 6),
+      operatorTgIds: String(s.refund_operator_tg_ids || ''),
+      tgChatId: String(s.refund_tg_chat_id || ''),
+      tgThreadId: Number(s.refund_tg_thread_id || 0),
+      botTokenSet: Boolean(s.refund_bot_token_set),
+    },
+    rejectCodes: (Array.isArray(data?.reject_codes) ? data.reject_codes : []).map(function toOption(item) {
+      return { code: String(item.code), text: String(item.text || '') }
+    }),
+    panelUrl: String(data?.panel_url || ''),
+  }
+}
+
+export async function fetchRefundConfig() {
+  const payload = await requestDashboardApi(buildSecureV2ApiUrl('refund/config'))
+  return normalizeConfig(payload?.data)
+}
+
+export async function saveRefundConfig(form) {
+  const payload = await requestDashboardMutation(buildSecureV2ApiUrl('refund/config/save'), {
+    refund_enable: Boolean(form.enabled),
+    refund_window_hours: Number(form.windowHours),
+    refund_traffic_limit_mb: Number(form.trafficLimitMb),
+    refund_order_types: form.includeRenewal ? [1, 2] : [1],
+    refund_max_per_user: Number(form.maxPerUser),
+    refund_fee_refundable: Boolean(form.feeRefundable),
+    refund_remind_hours: Number(form.remindHours),
+    refund_operator_tg_ids: String(form.operatorTgIds || '').trim(),
+    refund_tg_chat_id: String(form.tgChatId || '').trim(),
+    refund_tg_thread_id: Number(form.tgThreadId || 0),
+  })
+  return normalizeConfig(payload?.data)
+}
+
+/** 生成（或重新生成）机器人密钥。明文只在这一次返回 */
+export async function rotateRefundBotToken() {
+  const payload = await requestDashboardMutation(buildSecureV2ApiUrl('refund/config/token'), {})
+  return String(payload?.data?.token || '')
+}

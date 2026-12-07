@@ -86,6 +86,14 @@ export async function requestDashboardApi(url) {
   }
 
   if (!response.ok) {
+    // 业务拒绝（后端 fail([400, '…'])）带着一句人话：原样给管理员看，比「请求失败 400」有用。
+    // 只认 4xx：5xx 的 message 是异常文本，不该直接弹给人看
+    if (response.status >= 400 && response.status < 500) {
+      const failBody = await response.json().catch(() => null);
+      if (failBody?.message && typeof failBody.message === "string") {
+        throw new Error(failBody.message);
+      }
+    }
     throw new Error(
       resolveMessage("defaults.dashboardRequestFailed", {
         status: response.status,
@@ -134,6 +142,14 @@ export async function requestDashboardMutation(url, payload, method = "POST") {
           ? `验证失败: ${JSON.stringify(errBody?.errors || errBody?.message)}`
           : `请求失败: ${response.status}`,
       );
+    }
+    // 业务拒绝（后端 fail([400, '…'])）带着一句人话：原样给管理员看，比「请求失败 400」有用。
+    // 只认 4xx：5xx 的 message 是异常文本，不该直接弹给人看
+    if (response.status >= 400 && response.status < 500) {
+      const failBody = await response.json().catch(() => null);
+      if (failBody?.message && typeof failBody.message === "string") {
+        throw new Error(failBody.message);
+      }
     }
     throw new Error(
       resolveMessage("defaults.dashboardRequestFailed", {

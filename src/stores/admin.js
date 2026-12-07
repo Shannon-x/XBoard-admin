@@ -31,6 +31,7 @@ import {
   Smartphone,
   Ticket,
   TicketCheck,
+  Undo2,
   Users,
   Wallet,
 } from "lucide-vue-next";
@@ -216,6 +217,7 @@ export const useAdminStore = defineStore("admin", () => {
       title: "财务管理",
       items: [
         { labelKey: "nav.recharges", icon: PiggyBank, routeName: "recharges" },
+        { labelKey: "nav.refunds", icon: Undo2, routeName: "refunds" },
         { labelKey: "nav.billingDocuments", icon: Receipt, routeName: "billingDocuments" },
         { labelKey: "nav.mailDelivery", icon: MailWarning, routeName: "mailDelivery" },
       ],

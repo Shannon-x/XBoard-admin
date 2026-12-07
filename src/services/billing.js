@@ -14,6 +14,8 @@ import { formatBytes, formatCents, formatTimestamp } from '../utils/format'
 export const DOCUMENT_KIND = {
   receipt: { text: '收据', type: 'success' },
   invoice: { text: '续费账单', type: 'warning' },
+  // 自助退款的退款凭证：跟着退款单的状态走（处理中 / 已退款 / 被拒绝或撤销后作废）
+  refund: { text: '退款凭证', type: 'danger' },
 }
 
 export const DOCUMENT_STAGE = {
@@ -27,6 +29,8 @@ export const DOCUMENT_STATUS = {
   open: { text: '待付款', type: 'warning' },
   settled: { text: '已续费', type: 'success' },
   void: { text: '已失效', type: 'info' },
+  pending: { text: '处理中', type: 'warning' },
+  refunded: { text: '已退款', type: 'success' },
 }
 
 export const DOCUMENT_CHANNEL = {
@@ -90,6 +94,7 @@ function normalizeDocument(raw) {
     statusType: statusInfo.type,
     orderId: raw?.order_id ? Number(raw.order_id) : null,
     orderTradeNo: raw?.order_trade_no ? String(raw.order_trade_no) : '',
+    refundId: raw?.refund_id ? Number(raw.refund_id) : null,
     expiredAt: raw?.expired_at ? Number(raw.expired_at) : null,
     expiredAtText: formatTimestamp(raw?.expired_at),
     sentAt: sentAt || null,
@@ -112,6 +117,7 @@ function normalizeSummary(raw) {
     total: Number(raw?.total || 0),
     receipts: Number(raw?.receipts || 0),
     invoices: Number(raw?.invoices || 0),
+    refunds: Number(raw?.refunds || 0),
     bytes: Number(raw?.bytes || 0),
     bytesText: formatBytes(raw?.bytes || 0),
     invoiceRetentionDays: invoiceDays,

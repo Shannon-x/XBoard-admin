@@ -28,6 +28,7 @@ const MailDeliveryPage = () => import('../views/MailDeliveryPage.vue')
 const AiAssistantPage = () => import('../views/AiAssistantPage.vue')
 const UsersPage = () => import('../views/UsersPage.vue')
 const WithdrawalsPage = () => import('../views/WithdrawalsPage.vue')
+const RefundsPage = () => import('../views/RefundsPage.vue')
 const PeriodCommissionPage = () => import('../views/PeriodCommissionPage.vue')
 const SecurityPage = () => import('../views/SecurityPage.vue')
 
@@ -79,6 +80,10 @@ const ROUTE_META_KEYS = {
   periodCommission: {
     title: 'routes.periodCommission.title',
     eyebrow: 'routes.periodCommission.eyebrow',
+  },
+  refunds: {
+    title: 'routes.refunds.title',
+    eyebrow: 'routes.refunds.eyebrow',
   },
   notices: {
     title: 'routes.notices.title',
@@ -249,6 +254,15 @@ const routes = [
         meta: {
           titleKey: ROUTE_META_KEYS.periodCommission.title,
           eyebrowKey: ROUTE_META_KEYS.periodCommission.eyebrow,
+        },
+      },
+      {
+        path: 'refunds',
+        name: 'refunds',
+        component: RefundsPage,
+        meta: {
+          titleKey: ROUTE_META_KEYS.refunds.title,
+          eyebrowKey: ROUTE_META_KEYS.refunds.eyebrow,
         },
       },
       {
