@@ -27,6 +27,7 @@ import {
   Server,
   Settings,
   Shield,
+  ShieldAlert,
   ShieldCheck,
   ShoppingCart,
   Smartphone,
@@ -97,6 +98,48 @@ import {
   testAccessLogStorage,
   testTicketAttachmentStorage,
 } from "../services/settings";
+
+// 系统设置「滥用预警」组的表单项：[键, 类型, 其余属性]。文案在 systemSettings.fields.<键> 下。
+const ABUSE_SETTINGS_FIELDS = [
+  ["abuseEnable", "switch"],
+  ["abuseNotifyTelegram", "switch"],
+  ["abuseNotifyEmail", "switch"],
+  ["abuseAlertEmails", "text"],
+  ["abuseShareEnable", "switch"],
+  ["abuseShareOnline", "number", { max: 1000 }],
+  ["abuseShareOnlineMinutes", "number", { min: 5, max: 1440 }],
+  ["abuseShareDaily", "number", { max: 10000 }],
+  ["abuseTrafficEnable", "switch"],
+  ["abuseTrafficDaily", "number", { max: 100000 }],
+  ["abuseTrafficSpike", "number", { max: 100000 }],
+  ["abuseTrafficSpikeMultiple", "number", { min: 2, max: 1000 }],
+  ["abuseScanEnable", "switch"],
+  ["abuseScanSensitive", "number", { max: 1000000 }],
+  ["abuseScanSilent", "number", { max: 1000000 }],
+  ["abuseScanPorts", "number", { max: 65535 }],
+  ["abuseScanBrute", "number", { max: 1000000 }],
+  ["abuseSensitivePorts", "textarea", { autosize: { minRows: 2, maxRows: 4 } }],
+  ["abuseSpamEnable", "switch"],
+  ["abuseSpamConns", "number", { max: 1000000 }],
+  ["abuseSpamServers", "number", { max: 1000000 }],
+  ["abuseMailPorts", "text"],
+  ["abuseP2pEnable", "switch"],
+  ["abuseP2pPeers", "number", { max: 1000000 }],
+  ["abuseP2pTrackers", "number", { max: 1000000 }],
+  ["abuseTrackerPorts", "text"],
+  ["abuseFloodEnable", "switch"],
+  ["abuseFloodConns", "number", { max: 100000000 }],
+  ["abuseFloodTarget", "number", { max: 100000000 }],
+].map(function toSettingsField([key, type, extra]) {
+  return {
+    key,
+    labelKey: `systemSettings.fields.${key}.label`,
+    descriptionKey: `systemSettings.fields.${key}.description`,
+    type,
+    ...(type === "switch" ? { tone: "compact" } : {}),
+    ...(extra || {}),
+  };
+});
 
 export const useAdminStore = defineStore("admin", () => {
   const defaultDashboardStats = createDefaultDashboardStats();
@@ -214,6 +257,7 @@ export const useAdminStore = defineStore("admin", () => {
         { labelKey: "nav.periodCommission", icon: Repeat, routeName: "periodCommission" },
         { labelKey: "nav.aiAssistant", icon: Bot, routeName: "aiAssistant" },
         { labelKey: "nav.accessLogs", icon: ScrollText, routeName: "accessLogs" },
+        { labelKey: "nav.abuseAlerts", icon: ShieldAlert, routeName: "abuseAlerts" },
       ],
     },
     {
@@ -1943,6 +1987,14 @@ export const useAdminStore = defineStore("admin", () => {
           actionKey: "testAccessLogStorage",
         },
       ],
+      badgeKey: "systemSettings.badges.live",
+    },
+    {
+      key: "abuse",
+      icon: ShieldAlert,
+      titleKey: "systemSettings.groups.abuse.title",
+      descriptionKey: "systemSettings.groups.abuse.description",
+      fields: ABUSE_SETTINGS_FIELDS,
       badgeKey: "systemSettings.badges.live",
     },
     {

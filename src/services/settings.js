@@ -7,6 +7,42 @@ import {
 // 与后端 CommissionNotifier::FREQUENCIES 一致
 const COMMISSION_NOTIFY_FREQUENCIES = ['instant', 'daily', 'weekly']
 
+/**
+ * 滥用预警（后端 abuse 组，见 Xboard-sh App\Services\Abuse\AbuseConfig）：
+ * [表单键, 后端键, 类型, 默认值]。阈值填 0 表示不看这一条，流量的两个阈值单位是 GB。
+ */
+const ABUSE_SETTING_FIELDS = [
+  ['abuseEnable', 'abuse_enable', 'bool', false],
+  ['abuseNotifyTelegram', 'abuse_notify_telegram', 'bool', true],
+  ['abuseNotifyEmail', 'abuse_notify_email', 'bool', true],
+  ['abuseAlertEmails', 'abuse_alert_emails', 'text', ''],
+  ['abuseShareEnable', 'abuse_share_enable', 'bool', true],
+  ['abuseShareOnline', 'abuse_share_online', 'int', 6],
+  ['abuseShareOnlineMinutes', 'abuse_share_online_minutes', 'int', 30],
+  ['abuseShareDaily', 'abuse_share_daily', 'int', 15],
+  ['abuseTrafficEnable', 'abuse_traffic_enable', 'bool', true],
+  ['abuseTrafficDaily', 'abuse_traffic_daily', 'int', 100],
+  ['abuseTrafficSpike', 'abuse_traffic_spike', 'int', 30],
+  ['abuseTrafficSpikeMultiple', 'abuse_traffic_spike_multiple', 'int', 5],
+  ['abuseScanEnable', 'abuse_scan_enable', 'bool', true],
+  ['abuseScanSensitive', 'abuse_scan_sensitive', 'int', 200],
+  ['abuseScanSilent', 'abuse_scan_silent', 'int', 1000],
+  ['abuseScanPorts', 'abuse_scan_ports', 'int', 100],
+  ['abuseScanBrute', 'abuse_scan_brute', 'int', 300],
+  ['abuseSensitivePorts', 'abuse_sensitive_ports', 'text', '21,22,23,135,139,445,1433,1521,2323,2375,3306,3389,5432,5555,5900,5985,6379,7547,9200,11211,27017'],
+  ['abuseSpamEnable', 'abuse_spam_enable', 'bool', true],
+  ['abuseSpamConns', 'abuse_spam_conns', 'int', 30],
+  ['abuseSpamServers', 'abuse_spam_servers', 'int', 10],
+  ['abuseMailPorts', 'abuse_mail_ports', 'text', '25,465,587,2525'],
+  ['abuseP2pEnable', 'abuse_p2p_enable', 'bool', true],
+  ['abuseP2pPeers', 'abuse_p2p_peers', 'int', 300],
+  ['abuseP2pTrackers', 'abuse_p2p_trackers', 'int', 20],
+  ['abuseTrackerPorts', 'abuse_tracker_ports', 'text', '6881-6889,6969'],
+  ['abuseFloodEnable', 'abuse_flood_enable', 'bool', true],
+  ['abuseFloodConns', 'abuse_flood_conns', 'int', 30000],
+  ['abuseFloodTarget', 'abuse_flood_target', 'int', 5000],
+]
+
 export function createEmptySiteSettings() {
   return {
     logo: '',
@@ -170,6 +206,10 @@ export function createEmptySiteSettings() {
     accessLogS3SecretKey: '',
     accessLogS3PathStyle: true,
     accessLogS3Prefix: 'access-logs',
+    // 滥用预警（后端 abuse 组），默认值和后端 AbuseConfig 一致
+    ...Object.fromEntries(ABUSE_SETTING_FIELDS.map(function toDefault([formKey, , , defaultValue]) {
+      return [formKey, defaultValue]
+    })),
     // 工单分类：隐藏哪些分类（用户新建时不可选）、是否开放「建议与反馈」
     ticketCategoryHidden: [],
     ticketFeedbackEnable: true,
@@ -289,6 +329,11 @@ const SETTINGS_GROUP_CONFIG = {
     fetchKey: 'access_log',
     normalize: normalizeAccessLogSettings,
     createPayload: createAccessLogSettingsPayload,
+  },
+  abuse: {
+    fetchKey: 'abuse',
+    normalize: normalizeAbuseSettings,
+    createPayload: createAbuseSettingsPayload,
   },
   // billing_* 键挂在后端 email 组下
   billing: {
@@ -1270,6 +1315,43 @@ function createAccessLogSettingsPayload(settings = {}) {
     access_log_s3_path_style: settings.accessLogS3PathStyle ? 1 : 0,
     access_log_s3_prefix: String(settings.accessLogS3Prefix || '').trim(),
   }
+}
+
+function normalizeAbuseSettings(group) {
+  const value = group && typeof group === 'object' ? group : {}
+
+  return Object.fromEntries(ABUSE_SETTING_FIELDS.map(function normalizeField([formKey, backendKey, kind, defaultValue]) {
+    const raw = value[backendKey]
+
+    if (kind === 'bool') {
+      return [formKey, raw === undefined || raw === null ? defaultValue : Boolean(Number(raw))]
+    }
+
+    if (kind === 'int') {
+      // 0 是有效值：表示不看这一条判定
+      const parsed = Number(raw)
+      return [formKey, raw !== undefined && raw !== null && raw !== '' && Number.isFinite(parsed) && parsed >= 0 ? Math.floor(parsed) : defaultValue]
+    }
+
+    return [formKey, raw === undefined || raw === null ? defaultValue : String(raw)]
+  }))
+}
+
+function createAbuseSettingsPayload(settings = {}) {
+  return Object.fromEntries(ABUSE_SETTING_FIELDS.map(function createField([formKey, backendKey, kind, defaultValue]) {
+    const raw = settings[formKey]
+
+    if (kind === 'bool') {
+      return [backendKey, (raw === undefined ? defaultValue : raw) ? 1 : 0]
+    }
+
+    if (kind === 'int') {
+      const parsed = Number(raw)
+      return [backendKey, raw !== undefined && raw !== null && raw !== '' && Number.isFinite(parsed) && parsed >= 0 ? Math.floor(parsed) : defaultValue]
+    }
+
+    return [backendKey, String(raw ?? defaultValue).trim()]
+  }))
 }
 
 function createTicketAttachmentSettingsPayload(settings = {}) {

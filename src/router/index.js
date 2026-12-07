@@ -25,6 +25,7 @@ const TicketsPage = () => import('../views/TicketsPage.vue')
 const BillingDocumentsPage = () => import('../views/BillingDocumentsPage.vue')
 const RechargesPage = () => import('../views/RechargesPage.vue')
 const MailDeliveryPage = () => import('../views/MailDeliveryPage.vue')
+const AbuseAlertsPage = () => import('../views/AbuseAlertsPage.vue')
 const AccessLogsPage = () => import('../views/AccessLogsPage.vue')
 const AiAssistantPage = () => import('../views/AiAssistantPage.vue')
 const UsersPage = () => import('../views/UsersPage.vue')
@@ -128,6 +129,10 @@ const ROUTE_META_KEYS = {
   accessLogs: {
     title: 'routes.accessLogs.title',
     eyebrow: 'routes.accessLogs.eyebrow',
+  },
+  abuseAlerts: {
+    title: 'routes.abuseAlerts.title',
+    eyebrow: 'routes.abuseAlerts.eyebrow',
   },
   aiAssistant: {
     title: 'routes.aiAssistant.title',
@@ -290,6 +295,15 @@ const routes = [
         meta: {
           titleKey: ROUTE_META_KEYS.accessLogs.title,
           eyebrowKey: ROUTE_META_KEYS.accessLogs.eyebrow,
+        },
+      },
+      {
+        path: 'abuse-alerts',
+        name: 'abuseAlerts',
+        component: AbuseAlertsPage,
+        meta: {
+          titleKey: ROUTE_META_KEYS.abuseAlerts.title,
+          eyebrowKey: ROUTE_META_KEYS.abuseAlerts.eyebrow,
         },
       },
       {
