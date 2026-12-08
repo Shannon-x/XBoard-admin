@@ -327,6 +327,7 @@ const settingsForm = reactive({
   enabled: false,
   windowHours: 48,
   trafficLimitMb: 51200,
+  trafficPercent: 10,
   includeRenewal: false,
   maxPerUser: 1,
   feeRefundable: true,
@@ -345,6 +346,7 @@ function fillSettings(next) {
     enabled: next.settings.enabled,
     windowHours: next.settings.windowHours,
     trafficLimitMb: next.settings.trafficLimitMb,
+    trafficPercent: next.settings.trafficPercent,
     includeRenewal: next.settings.includeRenewal,
     maxPerUser: next.settings.maxPerUser,
     feeRefundable: next.settings.feeRefundable,
@@ -378,6 +380,23 @@ const trafficLimitText = computed(function trafficLimitText() {
   const mb = Number(settingsForm.trafficLimitMb || 0)
   if (mb <= 0) return '0 = 一点流量都没用过才能退'
   return mb >= 1024 ? `= ${(mb / 1024).toFixed(mb % 1024 === 0 ? 0 : 2)} GB` : `= ${mb} MB`
+})
+
+function formatGb(gb) {
+  return Number.isInteger(gb) ? `${gb} GB` : `${gb.toFixed(1)} GB`
+}
+
+// 按现在填的比例和封顶，举几个常见套餐的例子：一眼看出小套餐能用多少、从多大开始封顶
+const trafficExamples = computed(function trafficExamples() {
+  const percent = Number(settingsForm.trafficPercent || 0)
+  const capGb = Number(settingsForm.trafficLimitMb || 0) / 1024
+  if (capGb <= 0) return '任何订单用过一点流量都不能退。'
+  if (percent <= 0) return `不按比例：任何订单都按封顶 ${formatGb(capGb)} 算。`
+  const sample = [50, 100, 250, 500].map(function example(gb) {
+    return `${gb} GB 套餐可用 ${formatGb(Math.min(capGb, (gb * percent) / 100))}`
+  })
+  const from = Math.ceil((capGb * 100) / percent)
+  return `${sample.join('，')}；${formatGb(from)} 以上的一律 ${formatGb(capGb)}。按量充值按这一笔买的流量算，赠送不算。`
 })
 
 async function saveSettings() {
@@ -817,21 +836,26 @@ onMounted(function onMounted() {
               <el-input-number v-model="settingsForm.windowHours" :min="1" :max="720" :step="12" controls-position="right" />
               <span class="refund-settings__unit">小时</span>
             </el-form-item>
-            <el-form-item label="流量上限（付款后已用流量不超过）">
-              <el-input-number v-model="settingsForm.trafficLimitMb" :min="0" :max="10485760" :step="256" controls-position="right" />
-              <span class="refund-settings__unit">MB {{ trafficLimitText }}</span>
-            </el-form-item>
-          </div>
-          <div class="refund-settings__row">
             <el-form-item label="每位用户最多退几次">
               <el-input-number v-model="settingsForm.maxPerUser" :min="0" :max="100" controls-position="right" />
               <span class="refund-settings__unit">{{ settingsForm.maxPerUser === 0 ? '不限' : '次' }}</span>
             </el-form-item>
-            <el-form-item label="多久没处理就在群里催办">
-              <el-input-number v-model="settingsForm.remindHours" :min="0" :max="168" controls-position="right" />
-              <span class="refund-settings__unit">{{ settingsForm.remindHours === 0 ? '不催' : '小时' }}</span>
+          </div>
+          <div class="refund-settings__row">
+            <el-form-item label="流量上限：所购流量的百分之几">
+              <el-input-number v-model="settingsForm.trafficPercent" :min="0" :max="100" :step="5" controls-position="right" />
+              <span class="refund-settings__unit">{{ settingsForm.trafficPercent === 0 ? '不按比例' : '%' }}</span>
+            </el-form-item>
+            <el-form-item label="流量上限封顶">
+              <el-input-number v-model="settingsForm.trafficLimitMb" :min="0" :max="10485760" :step="1024" controls-position="right" />
+              <span class="refund-settings__unit">MB {{ trafficLimitText }}</span>
             </el-form-item>
           </div>
+          <div class="refund-settings__hint refund-settings__hint--block">付款后已用流量不超过「这张订单买的流量 × 比例」，最多到封顶。{{ trafficExamples }}</div>
+          <el-form-item label="多久没处理就在群里催办">
+            <el-input-number v-model="settingsForm.remindHours" :min="0" :max="168" controls-position="right" />
+            <span class="refund-settings__unit">{{ settingsForm.remindHours === 0 ? '不催' : '小时' }}</span>
+          </el-form-item>
           <el-form-item label="冷静期（提交后多少分钟内用户可以撤销）">
             <el-input-number v-model="settingsForm.cancelMinutes" :min="0" :max="1440" :step="5" controls-position="right" />
             <span class="refund-settings__unit">{{ settingsForm.cancelMinutes === 0 ? '不留' : '分钟' }}</span>
@@ -842,7 +866,7 @@ onMounted(function onMounted() {
               <el-radio :value="false">仅新购</el-radio>
               <el-radio :value="true">新购和续费</el-radio>
             </el-radio-group>
-            <div class="refund-settings__hint">套餐变更、流量包、充值牵涉折抵和叠加，不支持自助退款。</div>
+            <div class="refund-settings__hint">指普通套餐。按量充值的首充和续充都可以退，不受这里限制；套餐变更、流量重置、流量加购牵涉折抵和叠加，不支持自助退款。</div>
           </el-form-item>
           <el-form-item>
             <div class="refund-settings__switch">
@@ -1101,6 +1125,11 @@ onMounted(function onMounted() {
   font-size: 12px;
   line-height: 1.6;
   color: var(--el-text-color-secondary);
+}
+
+/* 跨两栏的说明（流量上限的比例和封顶共用一段） */
+.refund-settings__hint--block {
+  margin: -10px 0 18px;
 }
 
 .refund-settings__switch {

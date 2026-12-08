@@ -253,7 +253,9 @@ function normalizeConfig(data) {
     settings: {
       enabled: Boolean(s.refund_enable),
       windowHours: Number(s.refund_window_hours ?? 48),
+      // 流量上限 = 这张订单买的流量 × trafficPercent%，最多 trafficLimitMb（封顶）
       trafficLimitMb: Number(s.refund_traffic_limit_mb ?? 51200),
+      trafficPercent: Number(s.refund_traffic_percent ?? 10),
       // 1 = 新购，2 = 续费
       includeRenewal: types.includes(2),
       maxPerUser: Number(s.refund_max_per_user ?? 1),
@@ -282,6 +284,7 @@ export async function saveRefundConfig(form) {
     refund_enable: Boolean(form.enabled),
     refund_window_hours: Number(form.windowHours),
     refund_traffic_limit_mb: Number(form.trafficLimitMb),
+    refund_traffic_percent: Number(form.trafficPercent),
     refund_order_types: form.includeRenewal ? [1, 2] : [1],
     refund_max_per_user: Number(form.maxPerUser),
     refund_fee_refundable: Boolean(form.feeRefundable),
