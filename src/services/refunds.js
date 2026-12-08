@@ -8,7 +8,7 @@ import { formatBytes, formatCents, formatTimestamp } from '../utils/format'
 
 /**
  * 自助退款（admin/refund/*）：用户在付款后限时、限流量内申请的全额退款。
- * 申请先过一段冷静期（用户可以撤销），之后订单号发到支付商所在的 Telegram 群，支付商原路退款后在群里点确认；
+ * 申请先过一段冷静期（用户可以撤销），之后单号和用户的收款码发到支付商所在的 Telegram 群，支付商原路退款后在群里点确认；
  * 这里和群里走的是同一套后端动作，状态以后端为准。拒绝只能在这里做。
  * 金额一律是后端的「分」。
  */
@@ -102,7 +102,11 @@ export function normalizeRefund(raw) {
     amountHandlingText: money(raw?.amount_handling),
     amountBalanceText: money(raw?.amount_balance),
     paymentName: String(raw?.payment_name || ''),
+    // 系统单号：支付渠道（牛牛支付）自己的交易号；接口单号：支付宝 / 微信那边的交易号（申请后向网关查，可能还没有）
     callbackNo: String(raw?.callback_no || ''),
+    apiTradeNo: String(raw?.api_trade_no || ''),
+    // 用户上传的收款码：图本身用 fetchRefundQr 按需取
+    hasQr: Boolean(raw?.has_qr),
     paidAt: formatTimestamp(paidAt),
     requestedAt: formatTimestamp(requestedAt),
     requestedShort: formatShortTime(requestedAt),
@@ -198,6 +202,18 @@ export async function fetchRefundStats() {
 export async function fetchRefundDetail(id) {
   const payload = await requestDashboardApi(buildSecureV2ApiUrl('refund/detail', [['id', id]]))
   return normalizeRefund(payload?.data)
+}
+
+/** 用户申请时上传的支付宝 / 微信收款码（data URL），随卡片发给支付商的那一张 */
+export async function fetchRefundQr(id) {
+  const payload = await requestDashboardApi(buildSecureV2ApiUrl('refund/qr', [['id', id]]))
+  const data = payload?.data ?? {}
+  return {
+    dataUrl: String(data.data_url || ''),
+    width: Number(data.width || 0),
+    height: Number(data.height || 0),
+    uploadedAt: formatTimestamp(data.uploaded_at),
+  }
 }
 
 async function act(path, body) {
