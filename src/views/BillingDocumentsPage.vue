@@ -34,6 +34,7 @@ const kindOptions = [
   { label: '全部', value: '' },
   { label: '收据', value: 'receipt' },
   { label: '续费账单', value: 'invoice' },
+  { label: '退款凭证', value: 'refund' },
 ]
 
 const listSeq = createSequence()
@@ -93,14 +94,17 @@ function clearPreciseFilter() {
 }
 
 // 收据照开具时的快照原样重发（收件人是用户现在的邮箱）；账单只有仍是当前到期周期（待付款）时后端才接受
+// 退款凭证按退款单现在的状态重发对应的那一封（已收到申请 / 退款完成 / 未通过）；用户自己撤销的没有邮件可发
 function canResend(row) {
   if (row.kind === 'receipt') return Boolean(row.orderId)
+  if (row.kind === 'refund') return row.stage !== 'cancelled'
   return row.status === 'open'
 }
 
 function resendHint(row) {
   if (canResend(row)) return row.sendCount ? '重新寄送到用户邮箱' : '尚未投递，寄送到用户邮箱'
   if (row.kind === 'receipt') return '收据对应的订单已不存在'
+  if (row.kind === 'refund') return '用户已撤销这笔退款申请，没有邮件可重发'
   return row.status === 'settled' ? '该周期已续费，账单无需重发' : '该周期已过期，账单已失效'
 }
 
@@ -137,6 +141,10 @@ function openOrder(row) {
   if (location) router.push(location)
 }
 
+function openRefund(row) {
+  if (row.orderTradeNo) router.push({ name: 'refunds', query: { keyword: row.orderTradeNo } })
+}
+
 function openMailDelivery(row) {
   router.push(toMailDelivery(row.email))
 }
@@ -145,7 +153,7 @@ onMounted(function onMount() {
   if (route.query.order_id) orderIdFilter.value = String(route.query.order_id)
   if (route.query.user_id) userIdFilter.value = String(route.query.user_id)
   if (route.query.email) emailSearch.value = String(route.query.email)
-  if (route.query.kind === 'receipt' || route.query.kind === 'invoice') kindFilter.value = String(route.query.kind)
+  if (['receipt', 'invoice', 'refund'].includes(route.query.kind)) kindFilter.value = String(route.query.kind)
   loadList()
 })
 </script>
@@ -194,7 +202,7 @@ onMounted(function onMount() {
 
       <div v-if="summary" class="billing-summary">
         <Database :size="14" class="billing-summary__icon" />
-        <span>收据 <strong>{{ summary.receipts }}</strong> 份 · 续费账单 <strong>{{ summary.invoices }}</strong> 份，内容快照共 <strong>{{ summary.bytesText }}</strong></span>
+        <span>收据 <strong>{{ summary.receipts }}</strong> 份 · 续费账单 <strong>{{ summary.invoices }}</strong> 份<template v-if="summary.refunds"> · 退款凭证 <strong>{{ summary.refunds }}</strong> 份</template>，内容快照共 <strong>{{ summary.bytesText }}</strong></span>
         <el-divider direction="vertical" />
         <span>不存 PDF 文件，下载或重发时按快照现生成</span>
         <el-divider direction="vertical" />
@@ -244,6 +252,9 @@ onMounted(function onMount() {
             <span v-else-if="row.orderId" class="billing-doc-mono">#{{ row.orderId }}</span>
             <span v-else class="billing-doc-muted">--</span>
             <div v-if="row.kind === 'invoice' && row.expiredAt" class="billing-doc-sub">到期 {{ row.expiredAtText }}</div>
+            <div v-if="row.kind === 'refund' && row.orderTradeNo" class="billing-doc-sub">
+              <span class="x-link" title="在自助退款中查看这张退款单" @click="openRefund(row)">查看退款单</span>
+            </div>
           </template>
         </el-table-column>
         <el-table-column label="状态" width="110">
