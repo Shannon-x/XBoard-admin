@@ -1049,9 +1049,22 @@ onMounted(function onMount() {
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="状态" width="90">
+        <el-table-column label="状态" width="96">
           <template #default="{ row }">
-            <el-tag :type="row.statusType" effect="dark" size="small">{{ row.statusText }}</el-tag>
+            <el-tooltip
+              v-if="row.accountDeleted || row.deletionPending"
+              :content="row.accountDeleted ? '用户已自助注销，点击查看注销存档' : `用户申请了注销，${row.deletionDueAt} 自动执行，之前登录可撤回。点击查看`"
+              placement="top"
+            >
+              <el-tag
+                :type="row.statusType"
+                effect="dark"
+                size="small"
+                class="x-link"
+                @click.stop="router.push({ name: 'accountDeletions', query: { keyword: String(row.id) } })"
+              >{{ row.statusText }}</el-tag>
+            </el-tooltip>
+            <el-tag v-else :type="row.statusType" effect="dark" size="small">{{ row.statusText }}</el-tag>
           </template>
         </el-table-column>
         <el-table-column label="订阅" min-width="140" show-overflow-tooltip>

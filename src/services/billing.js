@@ -47,6 +47,7 @@ export const BALANCE_LOG_TYPES = {
   commission_transfer: { text: '佣金划转', type: 'success' },
   admin_adjust: { text: '后台调整', type: 'warning' },
   recharge: { text: '充值', type: 'success' },
+  account_deleted: { text: '注销账号作废', type: 'info' },
 }
 
 export function createEmptyBillingDocumentsPagination() {
