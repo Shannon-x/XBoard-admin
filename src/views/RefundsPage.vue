@@ -14,6 +14,7 @@ import {
   fetchRefundStats,
   rejectRefund,
   releaseRefund,
+  reopenRefund,
   rotateRefundBotToken,
   saveRefundConfig,
 } from '../services/refunds'
@@ -181,6 +182,30 @@ function handleRelease(row) {
   runAction(row, function release() { return releaseRefund(row.id) }, '已放回待处理')
 }
 
+/**
+ * 撤回拒绝：纠正误拒（点错了单，或者和用户沟通后又同意退）。用户的套餐会再停一次、还会收到一封邮件，所以先问一句。
+ * 退款单回到拒绝前所在的那一步：订单号给过支付商的，回来仍然锁定、用户不能撤销；还在冷静期里的接着走冷静期。
+ * 群里没有这个按钮：退不退是商户的决定，只在后台做。
+ */
+function reopenConsequence(row) {
+  if (!row.goesToGroup) return '这是纯余额支付的订单，不经过支付商，撤回后在这里确认已退款即可。'
+  if (row.inGroup) return '订单号已经给过支付商：撤回后群里会重新发一张卡片，用户不能撤销。支付商要是已经把钱退了，撤回后直接点「确认已退款」。'
+  return `这笔申请还没发给过支付商：撤回后接着走冷静期，原来的撤销截止时间（${row.cancelUntil}）之前用户仍可撤销，过了就发到支付商的群。`
+}
+
+async function handleReopen(row) {
+  try {
+    await ElMessageBox.confirm(
+      `退款单会回到「待处理」，${row.userEmail} 的套餐将重新停用，并收到一封「退款申请已重新受理」的邮件。${reopenConsequence(row)}`,
+      '撤回这次拒绝？',
+      { confirmButtonText: '撤回拒绝', cancelButtonText: '取消', type: 'warning' },
+    )
+  } catch {
+    return
+  }
+  runAction(row, function reopen() { return reopenRefund(row.id) }, '已撤回拒绝，退款单回到待处理')
+}
+
 // ===== 确认已退款 =====
 const completeVisible = ref(false)
 const completeTarget = ref(null)
@@ -277,7 +302,7 @@ const settingsSaving = ref(false)
 const settingsForm = reactive({
   enabled: false,
   windowHours: 48,
-  trafficLimitMb: 1024,
+  trafficLimitMb: 51200,
   includeRenewal: false,
   maxPerUser: 1,
   feeRefundable: true,
@@ -386,7 +411,7 @@ onMounted(function onMounted() {
   <section class="page-stack">
     <SectionCard
       title="自助退款"
-      description="用户在付款后限定时间内、用量不超过上限时申请的全额退款。申请时套餐已停用，先过一段冷静期（用户可以撤销）；之后订单号发到支付商的群，支付商原路退完款在群里点确认，系统会取消订单、扣回返利并发退款凭证。这里也能认领和确认，拒绝只能在这里做。"
+      description="用户在付款后限定时间内、用量不超过上限时申请的全额退款。申请时套餐已停用，先过一段冷静期（用户可以撤销）；之后订单号发到支付商的群，支付商原路退完款在群里点确认，系统会取消订单、扣回返利并发退款凭证。这里也能认领和确认，拒绝和撤回拒绝只能在这里做。"
     >
       <template #actions>
         <el-space wrap>
@@ -656,7 +681,10 @@ onMounted(function onMounted() {
           <el-button v-if="detail.status === 'pending'" type="warning" :plain="!detail.canCancel" :loading="acting === detail.id" @click="handleClaim(detail)">认领</el-button>
           <el-button v-if="!detail.canCancel" type="success" @click="openComplete(detail)">确认已退款</el-button>
         </template>
-        <el-button v-else @click="detailVisible = false">关闭</el-button>
+        <template v-else>
+          <el-button v-if="detail && detail.status === 'rejected'" :loading="acting === detail.id" @click="handleReopen(detail)">撤回拒绝</el-button>
+          <el-button @click="detailVisible = false">关闭</el-button>
+        </template>
       </template>
     </el-dialog>
 

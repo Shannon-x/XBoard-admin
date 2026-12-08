@@ -37,6 +37,7 @@ const TIMELINE_ACTION = {
   refunded: '确认已退款',
   rejected: '拒绝',
   cancelled: '用户撤销申请',
+  reopened: '撤回拒绝',
 }
 
 export function createEmptyRefundsPagination() {
@@ -212,6 +213,11 @@ export function releaseRefund(id) {
   return act('refund/release', { id: Number(id) })
 }
 
+/** 撤回拒绝：把误拒的退款单放回待处理，用户的套餐会重新停用。只有后台有这个入口 */
+export function reopenRefund(id) {
+  return act('refund/reopen', { id: Number(id) })
+}
+
 export function completeRefund(id, gatewayRefundNo = '') {
   const body = { id: Number(id) }
   if (String(gatewayRefundNo || '').trim()) body.gateway_refund_no = String(gatewayRefundNo).trim()
@@ -231,7 +237,7 @@ function normalizeConfig(data) {
     settings: {
       enabled: Boolean(s.refund_enable),
       windowHours: Number(s.refund_window_hours ?? 48),
-      trafficLimitMb: Number(s.refund_traffic_limit_mb ?? 1024),
+      trafficLimitMb: Number(s.refund_traffic_limit_mb ?? 51200),
       // 1 = 新购，2 = 续费
       includeRenewal: types.includes(2),
       maxPerUser: Number(s.refund_max_per_user ?? 1),
