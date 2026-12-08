@@ -866,7 +866,7 @@ onMounted(function onMounted() {
               <el-radio :value="false">仅新购</el-radio>
               <el-radio :value="true">新购和续费</el-radio>
             </el-radio-group>
-            <div class="refund-settings__hint">指普通套餐。按量充值的首充和续充都可以退，不受这里限制；套餐变更、流量重置、流量加购牵涉折抵和叠加，不支持自助退款。</div>
+            <div class="refund-settings__hint">指普通套餐。按量充值的首充和续充都可以退，不受这里限制；套餐变更、流量重置、流量加购牵涉折抵和叠加，不支持自助退款。付款方式只限易支付（支付宝、微信），USDT 等其他方式付的单不能自助退款；全部用余额付的照常可以退，退回余额。</div>
           </el-form-item>
           <el-form-item>
             <div class="refund-settings__switch">
