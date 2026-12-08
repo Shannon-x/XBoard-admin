@@ -32,6 +32,7 @@ import {
   Ticket,
   TicketCheck,
   Undo2,
+  UserX,
   Users,
   Wallet,
 } from "lucide-vue-next";
@@ -208,6 +209,7 @@ export const useAdminStore = defineStore("admin", () => {
       items: [
         { labelKey: "nav.users", icon: Users, routeName: "users" },
         { labelKey: "nav.tickets", icon: MessageSquare, routeName: "tickets" },
+        { labelKey: "nav.accountDeletions", icon: UserX, routeName: "accountDeletions" },
         { labelKey: "nav.withdrawals", icon: BadgeDollarSign, routeName: "withdrawals" },
         { labelKey: "nav.periodCommission", icon: Repeat, routeName: "periodCommission" },
         { labelKey: "nav.aiAssistant", icon: Bot, routeName: "aiAssistant" },

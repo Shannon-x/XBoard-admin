@@ -53,6 +53,9 @@ const formatBytes = formatBytesCompact
 
 function normalizeUser(user) {
   const isBanned = Boolean(user?.banned)
+  // 自助注销：冷静期里套餐已停用、用户登录可撤回；已注销的这一行是匿名空壳（邮箱是占位值，原邮箱在「账号注销」页）
+  const accountDeleted = Boolean(user?.account_deleted_at)
+  const deletionPending = !accountDeleted && Boolean(user?.deletion_due_at)
   const planName = user?.plan?.name || '--'
   const groupName = user?.group?.name || '--'
   const inviteEmail = user?.invite_user?.email || '--'
@@ -97,14 +100,19 @@ function normalizeUser(user) {
     // 邮箱软验证：exempt（上线前注册的老用户，免验证）/ verified / pending（纳入流程未验证）/ none（还没纳入）；退信暂停投递单独标
     emailVerified: Boolean(user?.email_verified_at),
     emailVerifyStartedAt: user?.email_verify_started_at ? Number(user.email_verify_started_at) : null,
-    emailVerifyState: user?.email_verified_at
+    emailVerifyState: accountDeleted
+      ? 'none'
+      : user?.email_verified_at
       ? (user?.email_verify_source === 'legacy' ? 'exempt' : 'verified')
       : user?.email_verify_started_at ? 'pending' : 'none',
     mailSuppressed: Boolean(user?.mail_suppressed_at),
     isBanned,
     banned: user?.banned ? 1 : 0,
-    statusText: isBanned ? '已封禁' : '正常',
-    statusType: isBanned ? 'danger' : 'success',
+    accountDeleted,
+    deletionPending,
+    deletionDueAt: formatTimestamp(user?.deletion_due_at),
+    statusText: accountDeleted ? '已注销' : deletionPending ? '注销中' : isBanned ? '已封禁' : '正常',
+    statusType: accountDeleted ? 'info' : deletionPending ? 'warning' : isBanned ? 'danger' : 'success',
     uuid: user?.uuid || '--',
     token: user?.token || '',
     subscribeUrl: user?.subscribe_url || '',

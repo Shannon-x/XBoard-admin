@@ -29,6 +29,7 @@ const AiAssistantPage = () => import('../views/AiAssistantPage.vue')
 const UsersPage = () => import('../views/UsersPage.vue')
 const WithdrawalsPage = () => import('../views/WithdrawalsPage.vue')
 const RefundsPage = () => import('../views/RefundsPage.vue')
+const AccountDeletionsPage = () => import('../views/AccountDeletionsPage.vue')
 const PeriodCommissionPage = () => import('../views/PeriodCommissionPage.vue')
 const SecurityPage = () => import('../views/SecurityPage.vue')
 
@@ -84,6 +85,10 @@ const ROUTE_META_KEYS = {
   refunds: {
     title: 'routes.refunds.title',
     eyebrow: 'routes.refunds.eyebrow',
+  },
+  accountDeletions: {
+    title: 'routes.accountDeletions.title',
+    eyebrow: 'routes.accountDeletions.eyebrow',
   },
   notices: {
     title: 'routes.notices.title',
@@ -263,6 +268,15 @@ const routes = [
         meta: {
           titleKey: ROUTE_META_KEYS.refunds.title,
           eyebrowKey: ROUTE_META_KEYS.refunds.eyebrow,
+        },
+      },
+      {
+        path: 'account-deletions',
+        name: 'accountDeletions',
+        component: AccountDeletionsPage,
+        meta: {
+          titleKey: ROUTE_META_KEYS.accountDeletions.title,
+          eyebrowKey: ROUTE_META_KEYS.accountDeletions.eyebrow,
         },
       },
       {

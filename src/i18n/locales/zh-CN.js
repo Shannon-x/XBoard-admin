@@ -109,6 +109,10 @@ export default {
       title: '自助退款',
       eyebrow: '财务管理',
     },
+    accountDeletions: {
+      title: '账号注销',
+      eyebrow: '用户管理',
+    },
     recharges: {
       title: '充值记录',
       eyebrow: '财务管理',
@@ -223,6 +227,7 @@ export default {
     finance: '财务管理',
     billingDocuments: '账单与收据',
     refunds: '自助退款',
+    accountDeletions: '账号注销',
     recharges: '充值记录',
     mailDelivery: '邮件投递',
     aiAssistant: 'AI 助手',
