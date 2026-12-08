@@ -8,7 +8,8 @@ import { formatBytes, formatCents, formatTimestamp } from '../utils/format'
 
 /**
  * 自助退款（admin/refund/*）：用户在付款后限时、限流量内申请的全额退款。
- * 群里的机器人和这里走的是同一套后端动作，两边谁先处理都行，状态以后端为准。
+ * 申请先过一段冷静期（用户可以撤销），之后订单号发到支付商所在的 Telegram 群，支付商原路退款后在群里点确认；
+ * 这里和群里走的是同一套后端动作，状态以后端为准。拒绝只能在这里做。
  * 金额一律是后端的「分」。
  */
 
@@ -30,6 +31,7 @@ export const REFUND_REASON = {
 
 const TIMELINE_ACTION = {
   requested: '用户提交申请',
+  submitted: '冷静期结束，已发给支付商（用户不能再撤销）',
   claimed: '认领',
   released: '释放',
   refunded: '确认已退款',
@@ -107,6 +109,13 @@ export function normalizeRefund(raw) {
     resolvedAt: formatTimestamp(raw?.resolved_at),
     // 付款后多久申请的：越接近窗口上限越值得多看一眼
     hoursAfterPaid: paidAt && requestedAt ? Math.max(0, (requestedAt - paidAt) / 3600) : null,
+    // 冷静期：canCancel 为真时用户还能撤销，这时只能认领或拒绝，不能直接确认已退款
+    canCancel: Boolean(raw?.can_cancel),
+    cancelUntil: formatTimestamp(raw?.cancel_until),
+    cancelUntilShort: formatShortTime(raw?.cancel_until),
+    // 有网关实付的单才会发到支付商的群；纯余额支付的只在这里处理
+    goesToGroup: raw?.goes_to_group === undefined ? Number(raw?.amount_cash || 0) > 0 : Boolean(raw?.goes_to_group),
+    inGroup: Boolean(raw?.in_group),
     windowHours: Number(raw?.window_hours || 0),
     trafficUsed: used,
     trafficLimit: limit,
@@ -228,6 +237,7 @@ function normalizeConfig(data) {
       maxPerUser: Number(s.refund_max_per_user ?? 1),
       feeRefundable: Boolean(s.refund_fee_refundable),
       remindHours: Number(s.refund_remind_hours ?? 6),
+      cancelMinutes: Number(s.refund_cancel_minutes ?? 10),
       operatorTgIds: String(s.refund_operator_tg_ids || ''),
       tgChatId: String(s.refund_tg_chat_id || ''),
       tgThreadId: Number(s.refund_tg_thread_id || 0),
@@ -254,6 +264,7 @@ export async function saveRefundConfig(form) {
     refund_max_per_user: Number(form.maxPerUser),
     refund_fee_refundable: Boolean(form.feeRefundable),
     refund_remind_hours: Number(form.remindHours),
+    refund_cancel_minutes: Number(form.cancelMinutes),
     refund_operator_tg_ids: String(form.operatorTgIds || '').trim(),
     refund_tg_chat_id: String(form.tgChatId || '').trim(),
     refund_tg_thread_id: Number(form.tgThreadId || 0),

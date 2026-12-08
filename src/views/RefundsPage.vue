@@ -165,7 +165,7 @@ async function runAction(row, action, successText) {
     await action()
     ElMessage.success(successText)
   } catch (err) {
-    // 群里的同事可能刚好先点了：后端会说清楚现在是什么状态，照样刷新
+    // 群里的人可能刚好先点了，或者用户刚撤销：后端会说清楚现在是什么状态，照样刷新
     ElMessage.error(err?.message || '操作失败')
   } finally {
     acting.value = 0
@@ -174,7 +174,7 @@ async function runAction(row, action, successText) {
 }
 
 function handleClaim(row) {
-  runAction(row, function claim() { return claimRefund(row.id) }, '已认领，群里的卡片会同步更新')
+  runAction(row, function claim() { return claimRefund(row.id) }, row.canCancel ? '已认领，用户不能再撤销这笔申请' : '已认领，群里的卡片会同步更新')
 }
 
 function handleRelease(row) {
@@ -198,7 +198,7 @@ async function submitComplete() {
   const row = completeTarget.value
   if (!row || completeSubmitting.value) return
   if (row.amountCash > 0 && !completeForm.confirmed) {
-    ElMessage.warning('请先勾选「已在网关后台完成原路退款」')
+    ElMessage.warning('请先勾选确认这笔钱已经原路退回')
     return
   }
   completeSubmitting.value = true
@@ -282,6 +282,7 @@ const settingsForm = reactive({
   maxPerUser: 1,
   feeRefundable: true,
   remindHours: 6,
+  cancelMinutes: 10,
   operatorTgIds: '',
   tgChatId: '',
   tgThreadId: 0,
@@ -299,6 +300,7 @@ function fillSettings(next) {
     maxPerUser: next.settings.maxPerUser,
     feeRefundable: next.settings.feeRefundable,
     remindHours: next.settings.remindHours,
+    cancelMinutes: next.settings.cancelMinutes,
     operatorTgIds: next.settings.operatorTgIds,
     tgChatId: next.settings.tgChatId,
     tgThreadId: next.settings.tgThreadId,
@@ -384,7 +386,7 @@ onMounted(function onMounted() {
   <section class="page-stack">
     <SectionCard
       title="自助退款"
-      description="用户在付款后限定时间内、用量不超过上限时申请的全额退款。申请时套餐已停用；在网关后台原路退完款后回来确认，系统会取消订单、扣回返利并发退款凭证。群里的机器人和这里是同一套动作，谁先处理都行。"
+      description="用户在付款后限定时间内、用量不超过上限时申请的全额退款。申请时套餐已停用，先过一段冷静期（用户可以撤销）；之后订单号发到支付商的群，支付商原路退完款在群里点确认，系统会取消订单、扣回返利并发退款凭证。这里也能认领和确认，拒绝只能在这里做。"
     >
       <template #actions>
         <el-space wrap>
@@ -469,6 +471,8 @@ onMounted(function onMounted() {
           <template #default="{ row }">
             <el-tag :type="row.statusType" size="small" effect="dark">{{ row.statusText }}</el-tag>
             <div v-if="row.handlerName" class="muted small refund-handler" :title="row.handlerName">{{ row.handlerName }}</div>
+            <div v-else-if="row.canCancel" class="muted small refund-handler" :title="`用户在 ${row.cancelUntil} 前可以撤销，之后才发给支付商`">冷静期至 {{ row.cancelUntilShort.slice(-5) }}</div>
+            <div v-else-if="row.status === 'pending'" class="muted small refund-handler">{{ row.goesToGroup ? '已发给支付商' : '余额支付' }}</div>
           </template>
         </el-table-column>
         <el-table-column label="申请时间" width="132">
@@ -483,7 +487,7 @@ onMounted(function onMounted() {
               <el-button link size="small" type="primary" @click.stop="openDetail(row)">详情</el-button>
               <template v-if="row.isOpen">
                 <el-button v-if="row.status === 'pending'" link size="small" type="warning" :loading="acting === row.id" @click.stop="handleClaim(row)">认领</el-button>
-                <el-button link size="small" type="success" @click.stop="openComplete(row)">已退款</el-button>
+                <el-button v-if="!row.canCancel" link size="small" type="success" @click.stop="openComplete(row)">已退款</el-button>
                 <el-button link size="small" type="danger" @click.stop="openReject(row)">拒绝</el-button>
               </template>
             </div>
@@ -529,12 +533,30 @@ onMounted(function onMounted() {
             style="margin-bottom: 10px"
           />
 
+          <el-alert
+            v-if="detail.canCancel"
+            :title="`冷静期内：用户在 ${detail.cancelUntil} 前可以撤销，这笔申请还没有发给支付商。想提前处理请先认领，认领会立刻关掉用户的撤销。`"
+            type="info"
+            show-icon
+            :closable="false"
+            style="margin-bottom: 10px"
+          />
+          <el-alert
+            v-else-if="detail.isOpen && !detail.goesToGroup"
+            title="这笔是余额支付，不经过支付商，也不会发到群里。在这里确认后金额退回用户余额。"
+            type="info"
+            show-icon
+            :closable="false"
+            style="margin-bottom: 10px"
+          />
+
           <div class="refund-detail__grid">
             <span class="refund-detail__label">状态</span>
             <span class="refund-detail__val">
               <el-tag :type="detail.statusType" size="small" effect="dark">{{ detail.statusText }}</el-tag>
               <span v-if="detail.handlerName" class="muted">处理人 {{ detail.handlerName }}</span>
-              <el-tag v-if="detail.inTelegram" size="small" type="info" effect="plain">已推送到群</el-tag>
+              <el-tag v-if="detail.inTelegram" size="small" type="info" effect="plain">已发到支付商的群</el-tag>
+              <el-tag v-else-if="detail.inGroup && detail.isOpen" size="small" type="info" effect="plain">等机器人发到群里</el-tag>
             </span>
 
             <span class="refund-detail__label">退款金额</span>
@@ -630,9 +652,9 @@ onMounted(function onMounted() {
       <template #footer>
         <template v-if="detail && detail.isOpen">
           <el-button v-if="detail.status === 'processing'" :loading="acting === detail.id" @click="handleRelease(detail)">放回待处理</el-button>
-          <el-button v-if="detail.status === 'pending'" type="warning" plain :loading="acting === detail.id" @click="handleClaim(detail)">认领</el-button>
           <el-button type="danger" plain @click="openReject(detail)">拒绝</el-button>
-          <el-button type="success" @click="openComplete(detail)">确认已退款</el-button>
+          <el-button v-if="detail.status === 'pending'" type="warning" :plain="!detail.canCancel" :loading="acting === detail.id" @click="handleClaim(detail)">认领</el-button>
+          <el-button v-if="!detail.canCancel" type="success" @click="openComplete(detail)">确认已退款</el-button>
         </template>
         <el-button v-else @click="detailVisible = false">关闭</el-button>
       </template>
@@ -643,9 +665,9 @@ onMounted(function onMounted() {
       <div v-if="completeTarget">
         <el-alert v-if="completeTarget.amountCash > 0" type="info" :closable="false" show-icon style="margin-bottom: 14px">
           <template #title>
-            请先到 {{ completeTarget.paymentName || '支付网关' }} 商户后台，按网关交易号原路退回 <strong>{{ completeTarget.amountCashText }}</strong>
+            先确认 <strong>{{ completeTarget.amountCashText }}</strong> 已经原路退回（{{ completeTarget.paymentName || '支付渠道' }}）
           </template>
-          系统不会替你调用网关退款。确认后会：取消订单 → 扣回邀请返利 →
+          通常由支付商退完后在群里点确认；你在这里确认，表示这笔钱已经由支付商或你自己退出去了。系统不会替你调用退款接口。确认后会：取消订单 → 扣回邀请返利 →
           <template v-if="completeTarget.amountBalance > 0">把 {{ completeTarget.amountBalanceText }} 退回用户余额 → </template>
           发退款凭证和邮件。这一步不能撤回。
         </el-alert>
@@ -664,7 +686,7 @@ onMounted(function onMounted() {
             <el-input v-model="completeForm.gatewayRefundNo" placeholder="网关后台退款成功后给的流水号" maxlength="128" clearable />
           </el-form-item>
           <el-checkbox v-model="completeForm.confirmed">
-            我已在网关后台完成 {{ completeTarget.amountCashText }} 的原路退款
+            我确认 {{ completeTarget.amountCashText }} 已经原路退回
           </el-checkbox>
         </el-form>
       </div>
@@ -732,6 +754,11 @@ onMounted(function onMounted() {
               <span class="refund-settings__unit">{{ settingsForm.remindHours === 0 ? '不催' : '小时' }}</span>
             </el-form-item>
           </div>
+          <el-form-item label="冷静期（提交后多少分钟内用户可以撤销）">
+            <el-input-number v-model="settingsForm.cancelMinutes" :min="0" :max="1440" :step="5" controls-position="right" />
+            <span class="refund-settings__unit">{{ settingsForm.cancelMinutes === 0 ? '不留' : '分钟' }}</span>
+            <div class="refund-settings__hint">冷静期内申请只在这里看得到；过后订单号才发到支付商的群，用户也就不能再撤销了，这样不会出现用户撤销了、钱却照退。填 0 表示提交后立刻发到群里，用户不能撤销。</div>
+          </el-form-item>
           <el-form-item label="可退的订单类型">
             <el-radio-group v-model="settingsForm.includeRenewal">
               <el-radio :value="false">仅新购</el-radio>
@@ -752,7 +779,7 @@ onMounted(function onMounted() {
           <h4 class="refund-settings__title">处理人员与通知群</h4>
           <el-form-item label="处理人员的 Telegram ID（逗号分隔）">
             <el-input v-model="settingsForm.operatorTgIds" placeholder="例如 900001, 900002" clearable />
-            <div class="refund-settings__hint">名单里的人可以在群里点卡片上的按钮。面板里绑定了 Telegram 的管理员和客服账号自动有权限，不用填。不知道 ID 就在群里对机器人发 /id。</div>
+            <div class="refund-settings__hint">通知群是发给支付商的：卡片上只有订单号、交易号和退款金额，不带套餐、用户、用量这些信息，群里也不能拒绝或查看规则。把支付商客服的 ID 填在这里，他们才能点「我来处理」和「已退款」；面板里绑定了 Telegram 的管理员和客服账号自动有权限。不知道 ID 就让对方在群里对机器人发 /id。</div>
           </el-form-item>
           <div class="refund-settings__row">
             <el-form-item label="通知群 ID">
