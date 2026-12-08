@@ -11,6 +11,7 @@ import {
   fetchManagedRefunds,
   fetchRefundConfig,
   fetchRefundDetail,
+  fetchRefundQr,
   fetchRefundStats,
   rejectRefund,
   releaseRefund,
@@ -137,11 +138,34 @@ async function openDetail(row) {
   detail.value = null
   try {
     detail.value = await fetchRefundDetail(row.id)
+    loadQr(detail.value)
   } catch (err) {
     ElMessage.error(err?.message || '加载详情失败')
     detailVisible.value = false
   } finally {
     detailLoading.value = false
+  }
+}
+
+// 收款码单独取（一张一两百 KB），详情先出来，图随后补上；操作后刷新详情不重复取
+const detailQr = ref(null)
+const detailQrLoading = ref(false)
+
+async function loadQr(target) {
+  if (!target?.hasQr) {
+    detailQr.value = null
+    return
+  }
+  if (detailQr.value?.id === target.id) return
+  detailQr.value = null
+  detailQrLoading.value = true
+  try {
+    const qr = await fetchRefundQr(target.id)
+    if (detail.value?.id === target.id) detailQr.value = { id: target.id, ...qr }
+  } catch (err) {
+    ElMessage.warning(err?.message || '收款码加载失败')
+  } finally {
+    detailQrLoading.value = false
   }
 }
 
@@ -419,7 +443,7 @@ onMounted(function onMounted() {
             v-model="keyword"
             :prefix-icon="Search"
             clearable
-            placeholder="退款单号 / 订单号 / 邮箱"
+            placeholder="退款单号 / 订单号 / 系统单号 / 接口单号 / 邮箱"
             style="width: 240px"
             @keyup.enter="handleSearch"
             @clear="handleSearch"
@@ -598,10 +622,36 @@ onMounted(function onMounted() {
             </span>
 
             <template v-if="detail.callbackNo">
-              <span class="refund-detail__label">网关交易号</span>
+              <span class="refund-detail__label">系统单号</span>
               <span class="refund-detail__val mono">
                 {{ detail.callbackNo }}
-                <el-button link size="small" :icon="Copy" @click="handleCopy(detail.callbackNo, '网关交易号已复制')">复制</el-button>
+                <el-button link size="small" :icon="Copy" @click="handleCopy(detail.callbackNo, '系统单号已复制')">复制</el-button>
+              </span>
+            </template>
+
+            <template v-if="detail.amountCash > 0">
+              <span class="refund-detail__label">接口单号</span>
+              <span class="refund-detail__val mono">
+                <template v-if="detail.apiTradeNo">
+                  {{ detail.apiTradeNo }}
+                  <el-button link size="small" :icon="Copy" @click="handleCopy(detail.apiTradeNo, '接口单号已复制')">复制</el-button>
+                </template>
+                <span v-else class="muted">网关还没给（支付宝 / 微信那边的交易号，申请后自动去查）</span>
+              </span>
+
+              <span class="refund-detail__label">收款码</span>
+              <span class="refund-detail__val">
+                <el-image
+                  v-if="detailQr && detailQr.id === detail.id && detailQr.dataUrl"
+                  :src="detailQr.dataUrl"
+                  :preview-src-list="[detailQr.dataUrl]"
+                  fit="contain"
+                  preview-teleported
+                  class="refund-detail__qr"
+                />
+                <span v-else-if="detail.hasQr" v-loading="detailQrLoading" class="refund-detail__qr refund-detail__qr--empty" />
+                <span v-else class="muted">用户没有上传（这笔申请早于收款码必填）</span>
+                <span v-if="detail.hasQr" class="muted">用户的支付宝 / 微信收款码，进群时随卡片发给支付商，原路退不回就按它转账。点图放大</span>
               </span>
             </template>
 
@@ -706,7 +756,7 @@ onMounted(function onMounted() {
 
         <div v-if="completeTarget.callbackNo" class="complete-callback mono">
           {{ completeTarget.callbackNo }}
-          <el-button link size="small" :icon="Copy" @click="handleCopy(completeTarget.callbackNo, '网关交易号已复制')">复制交易号</el-button>
+          <el-button link size="small" :icon="Copy" @click="handleCopy(completeTarget.callbackNo, '系统单号已复制')">复制系统单号</el-button>
         </div>
 
         <el-form v-if="completeTarget.amountCash > 0" label-position="top">
@@ -959,6 +1009,20 @@ onMounted(function onMounted() {
   gap: 4px 6px;
   min-width: 0;
   word-break: break-word;
+}
+
+.refund-detail__qr {
+  width: 120px;
+  height: 120px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 6px;
+  background: #fff;
+  cursor: zoom-in;
+}
+
+.refund-detail__qr--empty {
+  display: inline-block;
+  cursor: default;
 }
 
 .refund-detail__link {
