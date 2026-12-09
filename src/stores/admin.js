@@ -23,9 +23,11 @@ import {
   Receipt,
   Repeat,
   Route,
+  ScrollText,
   Server,
   Settings,
   Shield,
+  ShieldAlert,
   ShieldCheck,
   ShoppingCart,
   Smartphone,
@@ -95,8 +97,51 @@ import {
   saveSiteSettings,
   setupTelegramWebhook,
   testSendMail,
+  testAccessLogStorage,
   testTicketAttachmentStorage,
 } from "../services/settings";
+
+// 系统设置「滥用预警」组的表单项：[键, 类型, 其余属性]。文案在 systemSettings.fields.<键> 下。
+const ABUSE_SETTINGS_FIELDS = [
+  ["abuseEnable", "switch"],
+  ["abuseNotifyTelegram", "switch"],
+  ["abuseNotifyEmail", "switch"],
+  ["abuseAlertEmails", "text"],
+  ["abuseShareEnable", "switch"],
+  ["abuseShareOnline", "number", { max: 1000 }],
+  ["abuseShareOnlineMinutes", "number", { min: 5, max: 1440 }],
+  ["abuseShareDaily", "number", { max: 10000 }],
+  ["abuseTrafficEnable", "switch"],
+  ["abuseTrafficDaily", "number", { max: 100000 }],
+  ["abuseTrafficSpike", "number", { max: 100000 }],
+  ["abuseTrafficSpikeMultiple", "number", { min: 2, max: 1000 }],
+  ["abuseScanEnable", "switch"],
+  ["abuseScanSensitive", "number", { max: 1000000 }],
+  ["abuseScanSilent", "number", { max: 1000000 }],
+  ["abuseScanPorts", "number", { max: 65535 }],
+  ["abuseScanBrute", "number", { max: 1000000 }],
+  ["abuseSensitivePorts", "textarea", { autosize: { minRows: 2, maxRows: 4 } }],
+  ["abuseSpamEnable", "switch"],
+  ["abuseSpamConns", "number", { max: 1000000 }],
+  ["abuseSpamServers", "number", { max: 1000000 }],
+  ["abuseMailPorts", "text"],
+  ["abuseP2pEnable", "switch"],
+  ["abuseP2pPeers", "number", { max: 1000000 }],
+  ["abuseP2pTrackers", "number", { max: 1000000 }],
+  ["abuseTrackerPorts", "text"],
+  ["abuseFloodEnable", "switch"],
+  ["abuseFloodConns", "number", { max: 100000000 }],
+  ["abuseFloodTarget", "number", { max: 100000000 }],
+].map(function toSettingsField([key, type, extra]) {
+  return {
+    key,
+    labelKey: `systemSettings.fields.${key}.label`,
+    descriptionKey: `systemSettings.fields.${key}.description`,
+    type,
+    ...(type === "switch" ? { tone: "compact" } : {}),
+    ...(extra || {}),
+  };
+});
 
 export const useAdminStore = defineStore("admin", () => {
   const defaultDashboardStats = createDefaultDashboardStats();
@@ -162,6 +207,7 @@ export const useAdminStore = defineStore("admin", () => {
   const mailTestSending = ref(false);
   const telegramWebhookSetting = ref(false);
   const ticketStorageTesting = ref(false);
+  const accessLogStorageTesting = ref(false);
   const emailTemplateOptions = ref([]);
 
   const navigationGroups = [
@@ -213,6 +259,8 @@ export const useAdminStore = defineStore("admin", () => {
         { labelKey: "nav.withdrawals", icon: BadgeDollarSign, routeName: "withdrawals" },
         { labelKey: "nav.periodCommission", icon: Repeat, routeName: "periodCommission" },
         { labelKey: "nav.aiAssistant", icon: Bot, routeName: "aiAssistant" },
+        { labelKey: "nav.accessLogs", icon: ScrollText, routeName: "accessLogs" },
+        { labelKey: "nav.abuseAlerts", icon: ShieldAlert, routeName: "abuseAlerts" },
       ],
     },
     {
@@ -1860,6 +1908,100 @@ export const useAdminStore = defineStore("admin", () => {
       badgeKey: "systemSettings.badges.live",
     },
     {
+      key: "accessLog",
+      icon: ScrollText,
+      titleKey: "systemSettings.groups.accessLog.title",
+      descriptionKey: "systemSettings.groups.accessLog.description",
+      fields: [
+        {
+          key: "accessLogEnable",
+          labelKey: "systemSettings.fields.accessLogEnable.label",
+          descriptionKey: "systemSettings.fields.accessLogEnable.description",
+          type: "switch",
+          tone: "compact",
+        },
+        {
+          key: "accessLogRetentionDays",
+          labelKey: "systemSettings.fields.accessLogRetentionDays.label",
+          descriptionKey: "systemSettings.fields.accessLogRetentionDays.description",
+          type: "number",
+          min: 1,
+          max: 365,
+        },
+        {
+          key: "accessLogInterval",
+          labelKey: "systemSettings.fields.accessLogInterval.label",
+          descriptionKey: "systemSettings.fields.accessLogInterval.description",
+          type: "number",
+          min: 60,
+          max: 3600,
+        },
+        {
+          key: "accessLogS3Endpoint",
+          labelKey: "systemSettings.fields.accessLogS3Endpoint.label",
+          descriptionKey: "systemSettings.fields.accessLogS3Endpoint.description",
+          placeholderKey: "systemSettings.fields.accessLogS3Endpoint.placeholder",
+          type: "text",
+        },
+        {
+          key: "accessLogS3Region",
+          labelKey: "systemSettings.fields.accessLogS3Region.label",
+          descriptionKey: "systemSettings.fields.accessLogS3Region.description",
+          placeholderKey: "systemSettings.fields.accessLogS3Region.placeholder",
+          type: "text",
+        },
+        {
+          key: "accessLogS3Bucket",
+          labelKey: "systemSettings.fields.accessLogS3Bucket.label",
+          descriptionKey: "systemSettings.fields.accessLogS3Bucket.description",
+          placeholderKey: "systemSettings.fields.accessLogS3Bucket.placeholder",
+          type: "text",
+        },
+        {
+          key: "accessLogS3AccessKey",
+          labelKey: "systemSettings.fields.accessLogS3AccessKey.label",
+          descriptionKey: "systemSettings.fields.accessLogS3AccessKey.description",
+          type: "text",
+        },
+        {
+          key: "accessLogS3SecretKey",
+          labelKey: "systemSettings.fields.accessLogS3SecretKey.label",
+          descriptionKey: "systemSettings.fields.accessLogS3SecretKey.description",
+          type: "password",
+        },
+        {
+          key: "accessLogS3PathStyle",
+          labelKey: "systemSettings.fields.accessLogS3PathStyle.label",
+          descriptionKey: "systemSettings.fields.accessLogS3PathStyle.description",
+          type: "switch",
+          tone: "compact",
+        },
+        {
+          key: "accessLogS3Prefix",
+          labelKey: "systemSettings.fields.accessLogS3Prefix.label",
+          descriptionKey: "systemSettings.fields.accessLogS3Prefix.description",
+          placeholderKey: "systemSettings.fields.accessLogS3Prefix.placeholder",
+          type: "text",
+        },
+        {
+          key: "accessLogStorageTestAction",
+          labelKey: "systemSettings.fields.accessLogStorageTestAction.label",
+          descriptionKey: "systemSettings.fields.accessLogStorageTestAction.description",
+          type: "action",
+          actionKey: "testAccessLogStorage",
+        },
+      ],
+      badgeKey: "systemSettings.badges.live",
+    },
+    {
+      key: "abuse",
+      icon: ShieldAlert,
+      titleKey: "systemSettings.groups.abuse.title",
+      descriptionKey: "systemSettings.groups.abuse.description",
+      fields: ABUSE_SETTINGS_FIELDS,
+      badgeKey: "systemSettings.badges.live",
+    },
+    {
       key: "subscribeTemplate",
       icon: FileText,
       titleKey: "systemSettings.groups.subscribeTemplate.title",
@@ -2231,6 +2373,16 @@ export const useAdminStore = defineStore("admin", () => {
       return await setupTelegramWebhook();
     } finally {
       telegramWebhookSetting.value = false;
+    }
+  }
+
+  async function testAccessLogStorageItem() {
+    accessLogStorageTesting.value = true;
+
+    try {
+      return await testAccessLogStorage(siteSettings.value);
+    } finally {
+      accessLogStorageTesting.value = false;
     }
   }
 
@@ -2639,6 +2791,8 @@ export const useAdminStore = defineStore("admin", () => {
     testSendMail: testSendMailItem,
     ticketStorageTesting,
     testTicketAttachmentStorage: testTicketAttachmentStorageItem,
+    accessLogStorageTesting,
+    testAccessLogStorage: testAccessLogStorageItem,
     systemStatus,
     systemStatusError,
     systemStatusLoading,

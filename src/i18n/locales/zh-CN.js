@@ -125,6 +125,14 @@ export default {
       title: '邮件投递',
       eyebrow: '财务管理',
     },
+    accessLogs: {
+      title: '用户访问记录',
+      eyebrow: '用户管理',
+    },
+    abuseAlerts: {
+      title: '滥用预警',
+      eyebrow: '用户管理',
+    },
     aiAssistant: {
       title: 'AI 助手',
       eyebrow: '用户管理',
@@ -231,6 +239,8 @@ export default {
     recharges: '充值记录',
     mailDelivery: '邮件投递',
     aiAssistant: 'AI 助手',
+    accessLogs: '访问记录',
+    abuseAlerts: '滥用预警',
   },
   auth: {
     login: '登录',
@@ -482,6 +492,14 @@ export default {
         title: '工单分类',
         description: '控制用户前端的工单分类与「功能建议 / 意见反馈」入口。隐藏的分类不再出现在新建工单的选项里，已有工单不受影响。',
       },
+      accessLog: {
+        title: '用户访问记录',
+        description: 'Rust 节点按连接记下每个用户访问的目标、端口、客户端 IP 和上下行流量，每隔几分钟打包上传，面板写进 S3 兼容存储，库里只放索引和每日汇总。在「访问记录」页按用户查询和导出。Go 版 V2bX 节点不受影响。开启前请在服务条款里告知用户。',
+      },
+      abuse: {
+        title: '滥用预警',
+        description: '面板每 5 分钟检查一次，发现疑似滥用的账号就在「滥用预警」页记一条并发通知。只预警，不会自动封禁或限速。下面每条判定的阈值填 0 表示不看这一条。默认阈值是估的，建议先打开预警、关掉两个通知开关跑几天，在预警页的「规则与试算」里看各阈值会命中多少用户，调好再开通知。扫描、垃圾邮件、BT、高频连接和「一天内的来源网段」来自访问记录，只覆盖 Rust 节点，并且要先开启用户访问记录。',
+      },
       ticketAttachment: {
         title: '工单附件',
         description: '用户与客服在工单里互发截图 / 文件。支持剪贴板粘贴与拖拽上传，存储可选本地或 S3 兼容对象存储，并按保留期自动清理。',
@@ -637,6 +655,170 @@ export default {
       billingInvoiceRetentionDays: {
         label: '旧账单保留天数',
         description: '默认 0 = 永久保留，用户能看到完整的账单历史（每份只占约 2 KB）。填 N 后，到期日早于 N 天前、且已续费或已失效的续费账单在每天 03:40 删除（续费那一单自有收据）；待付款的账单和所有收据都不会删。',
+      },
+      accessLogEnable: {
+        label: '记录用户访问',
+        description: '开启并配好下方存储后，Rust 节点在 5 分钟内开始记录（每次握手时读取这个开关）。关闭后节点停止记录，已上传的记录按保留期清理。',
+      },
+      accessLogRetentionDays: {
+        label: '保留天数',
+        description: '1–365，默认 30。每天 03:25 删除过期的对象、索引和汇总；建议同时在存储桶上给「对象前缀/v1/」设同样天数的生命周期规则。',
+      },
+      accessLogInterval: {
+        label: '打包间隔（秒）',
+        description: '60–3600，默认 300。节点每隔这么久封一批上传；间隔越长对象越少，但最近的记录要等更久才能查到。',
+      },
+      accessLogS3Endpoint: {
+        label: 'S3 Endpoint',
+        description: '留空使用 AWS 官方地址（按 Region 拼接）。R2 填 https://账号ID.r2.cloudflarestorage.com，MinIO 填自建地址。',
+        placeholder: 'https://ACCOUNT_ID.r2.cloudflarestorage.com',
+      },
+      accessLogS3Region: {
+        label: 'Region',
+        description: 'R2 填 auto，AWS 填真实区域如 ap-northeast-1，MinIO 一般填 us-east-1。',
+        placeholder: 'auto',
+      },
+      accessLogS3Bucket: {
+        label: 'Bucket',
+        description: '建议单独建一个桶，不要公开读。导出的明细走 10 分钟有效的预签名链接下载。',
+        placeholder: 'xboard-access-logs',
+      },
+      accessLogS3AccessKey: {
+        label: 'Access Key ID',
+        description: '只需对该桶的读、写、删权限。',
+      },
+      accessLogS3SecretKey: {
+        label: 'Secret Access Key',
+        description: '只在服务端使用，不会下发给节点或任何前端。',
+      },
+      accessLogS3PathStyle: {
+        label: '路径式访问（Path-style）',
+        description: '开启后对象地址形如「端点 / 存储桶 / 对象键」，关闭则为「存储桶.端点 / 对象键」。R2 / MinIO 建议开启。',
+      },
+      accessLogS3Prefix: {
+        label: '对象前缀',
+        description: '记录放在「前缀/v1/」下，导出放在「前缀/exports/」下。',
+        placeholder: 'access-logs',
+      },
+      accessLogStorageTestAction: {
+        label: '测试存储连接',
+        description: '用上方当前填写的配置（无需先保存）写入、按字节范围读回并删除一个探针文件。',
+      },
+      abuseEnable: {
+        label: '开启滥用预警',
+        description: '开启后面板每 5 分钟检查一次，命中的账号记入「滥用预警」页。关闭后不再检查，已有的预警保留。',
+      },
+      abuseNotifyTelegram: {
+        label: 'Telegram 即时通知',
+        description: '新预警当场推给绑定了 Telegram 的管理员，不推给客服。同一用户同一条规则 24 小时内只推一次，一轮最多单独推 10 条，多出来的合成一条。',
+      },
+      abuseNotifyEmail: {
+        label: '每日邮件汇总',
+        description: '每天 9:00 发一封，列出上一封以来新增的预警，没有新增就不发。',
+      },
+      abuseAlertEmails: {
+        label: '邮件收件人',
+        description: '多个邮箱用英文逗号分隔。留空则发给全部管理员。',
+      },
+      abuseShareEnable: {
+        label: '账号共享：检查',
+        description: '关闭后下面三项都不看。来源网段的算法：IPv4 取前 24 位，IPv6 取前 48 位，所以一部手机同时有 IPv4 和 IPv6、家里几台设备各有各的 IPv6 地址，都只算一两个网段。',
+      },
+      abuseShareOnline: {
+        label: '账号共享：同时在线的来源网段（个）',
+        description: '默认 6。同一账号此刻从这么多个不同网段在线，并且持续达到下一项的时间才预警。数据来自节点的在线上报，覆盖全部节点。',
+      },
+      abuseShareOnlineMinutes: {
+        label: '账号共享：持续多久才预警（分钟）',
+        description: '5 到 1440，默认 30。避免换网络、切换基站这类短暂重叠被算进去。',
+      },
+      abuseShareDaily: {
+        label: '账号共享：一天内出现过的来源网段（个）',
+        description: '默认 15。同一账号一天里先后从这么多个不同网段连接过。来自访问记录，只覆盖 Rust 节点。',
+      },
+      abuseTrafficEnable: {
+        label: '流量异常：检查',
+        description: '关闭后下面三项都不看。这里的流量是实际流量，已经把节点倍率除回去，覆盖全部节点。',
+      },
+      abuseTrafficDaily: {
+        label: '流量异常：单日流量（GB）',
+        description: '默认 100。一个账号一天的实际流量达到这个数就预警。',
+      },
+      abuseTrafficSpike: {
+        label: '流量异常：远超本人平时的下限（GB）',
+        description: '默认 30。单日流量达到这个数，并且达到本人之前 7 天日均的若干倍（下一项）才预警。用户要有至少 3 天记录才比较，新用户只看上一项。',
+      },
+      abuseTrafficSpikeMultiple: {
+        label: '流量异常：是平时的多少倍',
+        description: '2 到 1000，默认 5。',
+      },
+      abuseScanEnable: {
+        label: '扫描、爆破：检查',
+        description: '关闭后下面五项都不看。只看直接连 IP 的连接，目标是域名的不算。来自访问记录，只覆盖 Rust 节点。访问记录里只有连上的连接，所以这里数的是扫到的、开着的那部分，连不上的看不到；节点不为预警多记任何东西。',
+      },
+      abuseScanSensitive: {
+        label: '扫描：一小时内在敏感端口上连通的不同 IP（个）',
+        description: '默认 50。例如一小时内连通了 50 台不同机器的 22 端口。',
+      },
+      abuseScanSilent: {
+        label: '扫描：一小时内连上却没有任何返回的不同 IP 和端口（个）',
+        description: '默认 300。连上以后对方一个字节都没有返回的目标数，高位端口不算在这里（归到 BT、P2P）。',
+      },
+      abuseScanPorts: {
+        label: '扫描：五分钟内在同一 IP 上连通的不同端口（个）',
+        description: '默认 100。只数连通的端口，普通主机开着的端口到不了这个数，所以只有目标大片端口都应答时才会命中。',
+      },
+      abuseScanBrute: {
+        label: '爆破：一小时内对同一 IP 敏感端口的连接（次）',
+        description: '默认 300。对同一台机器的同一类登录端口反复连接。',
+      },
+      abuseSensitivePorts: {
+        label: '敏感端口',
+        description: '远程登录、文件共享、数据库、远程桌面等常被批量扫的端口。写法是用英文逗号分隔，区间用短横线，例如 22,23,5900-5910。',
+      },
+      abuseSpamEnable: {
+        label: '垃圾邮件：检查',
+        description: '关闭后下面三项都不看。来自访问记录，只覆盖 Rust 节点。',
+      },
+      abuseSpamConns: {
+        label: '垃圾邮件：一小时内发信端口的连接（次）',
+        description: '默认 30。普通邮件客户端一小时很少超过十几次。',
+      },
+      abuseSpamServers: {
+        label: '垃圾邮件：一小时内连接的不同邮件服务器（个）',
+        description: '默认 10。',
+      },
+      abuseMailPorts: {
+        label: '发信端口',
+        description: '默认 25,465,587,2525。写法同敏感端口。',
+      },
+      abuseP2pEnable: {
+        label: 'BT、P2P：检查',
+        description: '关闭后下面三项都不看。来自访问记录，只覆盖 Rust 节点。',
+      },
+      abuseP2pPeers: {
+        label: 'BT、P2P：一小时内直连高位端口的不同 IP（个）',
+        description: '默认 300。直接连 IP、端口在 1024 以上并且不在敏感端口表里的目标数。',
+      },
+      abuseP2pTrackers: {
+        label: 'BT、P2P：一小时内连接 tracker 的次数',
+        description: '默认 20。连接 tracker 端口，或者域名里带 tracker、torrent 的目标。',
+      },
+      abuseTrackerPorts: {
+        label: 'tracker 端口',
+        description: '默认 6881-6889,6969。写法同敏感端口。',
+      },
+      abuseFloodEnable: {
+        label: '高频连接、CC 攻击：检查',
+        description: '关闭后下面两项都不看。来自访问记录，只覆盖 Rust 节点。',
+      },
+      abuseFloodConns: {
+        label: '高频连接：一小时内的连接数（条）',
+        description: '默认 30000。参考：2026 年 11 月线上实测，平均每个用户一天约 700 条连接。',
+      },
+      abuseFloodTarget: {
+        label: '高频连接：一小时内对同一目标的连接（条）',
+        description: '默认 5000。对同一个 IP 或域名的同一端口。',
       },
       ticketAttachmentEnable: {
         label: '启用工单附件',
@@ -1404,6 +1586,8 @@ export default {
       telegramWebhookFailed: 'Telegram Webhook 设置失败',
       testTicketStorageSuccess: '附件存储读写正常',
       testTicketStorageFailed: '附件存储测试失败',
+      testAccessLogStorageSuccess: '访问记录存储读写正常',
+      testAccessLogStorageFailed: '访问记录存储测试失败',
     },
     testMail: {
       title: '发送测试邮件',
