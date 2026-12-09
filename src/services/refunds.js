@@ -9,13 +9,15 @@ import { formatBytes, formatCents, formatTimestamp } from '../utils/format'
 /**
  * 自助退款（admin/refund/*）：用户在付款后限时、限流量内申请的全额退款。
  * 申请先过一段冷静期（用户可以撤销），之后单号和用户的收款码发到支付商所在的 Telegram 群，支付商原路退款后在群里点确认；
- * 这里和群里走的是同一套后端动作，状态以后端为准。拒绝只能在这里做。
+ * 这里和群里走的是同一套后端动作，状态以后端为准。拒绝只能在这里做；已经发到群里的单，拒绝要支付商在群里确认没退过才生效
+ * （先变成「撤回待确认」，群外的转账后端看不到）。
  * 金额一律是后端的「分」。
  */
 
 export const REFUND_STATUS = {
   pending: { text: '待处理', type: 'warning' },
   processing: { text: '处理中', type: 'primary' },
+  withdrawing: { text: '撤回待确认', type: 'danger' },
   refunded: { text: '已退款', type: 'success' },
   rejected: { text: '已拒绝', type: 'danger' },
   cancelled: { text: '用户已撤销', type: 'info' },
@@ -38,6 +40,8 @@ const TIMELINE_ACTION = {
   rejected: '拒绝',
   cancelled: '用户撤销申请',
   reopened: '撤回拒绝',
+  withdraw_requested: '发起撤回（单子已在群里，等支付商确认没退过）',
+  withdraw_confirmed: '在群里确认没退过，拒绝生效',
 }
 
 export function createEmptyRefundsPagination() {
@@ -87,7 +91,9 @@ export function normalizeRefund(raw) {
     status,
     statusText: statusInfo.text,
     statusType: statusInfo.type,
-    isOpen: status === 'pending' || status === 'processing',
+    // 撤回待确认也算没了结：支付商还可能点「已退款」，这期间不能再认领、释放、拒绝
+    isOpen: status === 'pending' || status === 'processing' || status === 'withdrawing',
+    isWithdrawing: status === 'withdrawing',
     tradeNo: String(raw?.trade_no || ''),
     orderId: Number(raw?.order_id || 0),
     orderTypeText: String(raw?.order_type_label || ''),
@@ -142,6 +148,16 @@ export function normalizeRefund(raw) {
     handlerName: String(raw?.handler_name || ''),
     rejectCode: String(raw?.reject_code || ''),
     rejectReason: String(raw?.reject_reason || ''),
+    // 已经发到群里的单点了拒绝：谁、什么时候发起的，结果（rejected = 支付商确认没退过，refunded = 其实已经退了）
+    withdraw: raw?.withdraw
+      ? {
+          by: String(raw.withdraw.by || ''),
+          at: formatTimestamp(raw.withdraw.at),
+          outcome: String(raw.withdraw.outcome || ''),
+          confirmedBy: String(raw.withdraw.confirmed_by || ''),
+          confirmedAt: formatTimestamp(raw.withdraw.confirmed_at),
+        }
+      : null,
     gatewayRefundNo: String(raw?.gateway_refund_no || ''),
     paymentCheck: raw?.payment_check
       ? { label: String(raw.payment_check.label || ''), abnormal: Boolean(raw.payment_check.abnormal) }
@@ -189,6 +205,7 @@ export async function fetchRefundStats() {
     pendingAmountText: `${symbol}${formatCents(data.pending_amount)}`,
     processingCount: Number(data.processing_count || 0),
     processingAmountText: `${symbol}${formatCents(data.processing_amount)}`,
+    withdrawingCount: Number(data.withdrawing_count || 0),
     oldestOpenAt: data.oldest_open_at ? Number(data.oldest_open_at) : null,
     todayRequested: Number(data.today_requested || 0),
     requested30d: requested,
