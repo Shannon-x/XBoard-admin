@@ -40,6 +40,7 @@ const statusOptions = [
   { label: '未完成', value: 'open' },
   { label: '待处理', value: 'pending' },
   { label: '处理中', value: 'processing' },
+  { label: '撤回待确认', value: 'withdrawing' },
   { label: '已退款', value: 'refunded' },
   { label: '已拒绝', value: 'rejected' },
   { label: '用户已撤销', value: 'cancelled' },
@@ -307,8 +308,10 @@ async function submitReject() {
   }
   rejectSubmitting.value = true
   try {
-    await rejectRefund(row.id, rejectForm.code, rejectForm.text)
-    ElMessage.success('已拒绝，套餐已恢复，已通知用户')
+    const result = await rejectRefund(row.id, rejectForm.code, rejectForm.text)
+    ElMessage.success(result.isWithdrawing
+      ? '已撤回，群里的卡片会改成「先别退款」。支付商确认没退过后才拒绝、恢复套餐、通知用户'
+      : '已拒绝，套餐已恢复，已通知用户')
     rejectVisible.value = false
   } catch (err) {
     ElMessage.error(err?.message || '操作失败')
@@ -481,7 +484,7 @@ onMounted(function onMounted() {
         <div class="refund-stat">
           <span class="refund-stat__label">处理中</span>
           <strong class="refund-stat__value">{{ stats.processingCount }}</strong>
-          <span class="refund-stat__sub">{{ stats.processingAmountText }}<template v-if="oldestWaitText && stats.pendingCount === 0 && stats.processingCount > 0"> · 最早已等 {{ oldestWaitText }}</template></span>
+          <span class="refund-stat__sub">{{ stats.processingAmountText }}<template v-if="oldestWaitText && stats.pendingCount === 0 && stats.processingCount > 0"> · 最早已等 {{ oldestWaitText }}</template><template v-if="stats.withdrawingCount > 0"> · 撤回待确认 {{ stats.withdrawingCount }}</template></span>
         </div>
         <div class="refund-stat">
           <span class="refund-stat__label">近 30 天已退</span>
@@ -538,7 +541,8 @@ onMounted(function onMounted() {
         <el-table-column label="状态" width="104">
           <template #default="{ row }">
             <el-tag :type="row.statusType" size="small" effect="dark">{{ row.statusText }}</el-tag>
-            <div v-if="row.handlerName" class="muted small refund-handler" :title="row.handlerName">{{ row.handlerName }}</div>
+            <div v-if="row.isWithdrawing" class="muted small refund-handler" title="等支付商在群里确认没退过">等支付商确认</div>
+            <div v-else-if="row.handlerName" class="muted small refund-handler" :title="row.handlerName">{{ row.handlerName }}</div>
             <div v-else-if="row.canCancel" class="muted small refund-handler" :title="`用户在 ${row.cancelUntil} 前可以撤销，之后才发给支付商`">冷静期至 {{ row.cancelUntilShort.slice(-5) }}</div>
             <div v-else-if="row.status === 'pending'" class="muted small refund-handler">{{ row.goesToGroup ? '已发给支付商' : '余额支付' }}</div>
           </template>
@@ -556,7 +560,7 @@ onMounted(function onMounted() {
               <template v-if="row.isOpen">
                 <el-button v-if="row.status === 'pending'" link size="small" type="warning" :loading="acting === row.id" @click.stop="handleClaim(row)">认领</el-button>
                 <el-button v-if="!row.canCancel" link size="small" type="success" @click.stop="openComplete(row)">已退款</el-button>
-                <el-button link size="small" type="danger" @click.stop="openReject(row)">拒绝</el-button>
+                <el-button v-if="!row.isWithdrawing" link size="small" type="danger" @click.stop="openReject(row)">拒绝</el-button>
               </template>
             </div>
           </template>
@@ -602,7 +606,15 @@ onMounted(function onMounted() {
           />
 
           <el-alert
-            v-if="detail.canCancel"
+            v-if="detail.isWithdrawing"
+            :title="`${detail.withdraw?.by || '管理员'} 在 ${detail.withdraw?.at || '--'} 发起了撤回：群里的卡片已改成「先别退款」。支付商点「没退，确认撤回」后才算拒绝，这时恢复套餐、通知用户；支付商其实已经退了的会点「已退款」。等待期间用户的套餐一直停着。`"
+            type="warning"
+            show-icon
+            :closable="false"
+            style="margin-bottom: 10px"
+          />
+          <el-alert
+            v-else-if="detail.canCancel"
             :title="`冷静期内：用户在 ${detail.cancelUntil} 前可以撤销，这笔申请还没有发给支付商。想提前处理请先认领，认领会立刻关掉用户的撤销。`"
             type="info"
             show-icon
@@ -716,8 +728,15 @@ onMounted(function onMounted() {
             </template>
 
             <template v-if="detail.rejectReason">
-              <span class="refund-detail__label">拒绝理由</span>
+              <span class="refund-detail__label">{{ detail.isWithdrawing ? '拒绝理由（待生效）' : '拒绝理由' }}</span>
               <span class="refund-detail__val">{{ detail.rejectReason }}</span>
+            </template>
+
+            <template v-if="detail.withdraw && detail.withdraw.outcome">
+              <span class="refund-detail__label">撤回结果</span>
+              <span class="refund-detail__val">{{ detail.withdraw.outcome === 'refunded'
+                ? '支付商在撤回前已经退了，按已退款了结，拒绝理由作废'
+                : `${detail.withdraw.confirmedBy || '支付商'} 于 ${detail.withdraw.confirmedAt} 确认没退过，拒绝生效` }}</span>
             </template>
 
             <template v-if="detail.document">
@@ -746,7 +765,7 @@ onMounted(function onMounted() {
       <template #footer>
         <template v-if="detail && detail.isOpen">
           <el-button v-if="detail.status === 'processing'" :loading="acting === detail.id" @click="handleRelease(detail)">放回待处理</el-button>
-          <el-button type="danger" plain @click="openReject(detail)">拒绝</el-button>
+          <el-button v-if="!detail.isWithdrawing" type="danger" plain @click="openReject(detail)">拒绝</el-button>
           <el-button v-if="detail.status === 'pending'" type="warning" :plain="!detail.canCancel" :loading="acting === detail.id" @click="handleClaim(detail)">认领</el-button>
           <el-button v-if="!detail.canCancel" type="success" @click="openComplete(detail)">确认已退款</el-button>
         </template>
@@ -796,7 +815,15 @@ onMounted(function onMounted() {
     <!-- 拒绝 -->
     <el-dialog v-model="rejectVisible" width="min(520px, calc(100vw - 32px))" :title="rejectTarget ? `拒绝退款 · ${rejectTarget.refundNo}` : '拒绝退款'">
       <div v-if="rejectTarget">
-        <el-alert type="warning" :closable="false" show-icon style="margin-bottom: 14px" title="拒绝后用户的套餐立即恢复，理由会原样写进给用户的邮件。" />
+        <el-alert
+          v-if="rejectTarget.inGroup"
+          type="warning"
+          :closable="false"
+          show-icon
+          style="margin-bottom: 14px"
+          title="这笔已经发到支付商的群里，支付商可能已经照卡片退了钱。点了之后先撤回：群里的卡片改成「先别退款」，支付商确认没退过才算拒绝，这时才恢复套餐、按下面的理由通知用户。"
+        />
+        <el-alert v-else type="warning" :closable="false" show-icon style="margin-bottom: 14px" title="拒绝后用户的套餐立即恢复，理由会原样写进给用户的邮件。" />
         <el-form label-position="top">
           <el-form-item label="拒绝理由">
             <el-radio-group v-model="rejectForm.code" class="reject-codes">
@@ -813,7 +840,7 @@ onMounted(function onMounted() {
       </div>
       <template #footer>
         <el-button @click="rejectVisible = false">取消</el-button>
-        <el-button type="danger" :loading="rejectSubmitting" @click="submitReject">拒绝并通知用户</el-button>
+        <el-button type="danger" :loading="rejectSubmitting" @click="submitReject">{{ rejectTarget && rejectTarget.inGroup ? '撤回，等支付商确认' : '拒绝并通知用户' }}</el-button>
       </template>
     </el-dialog>
 
