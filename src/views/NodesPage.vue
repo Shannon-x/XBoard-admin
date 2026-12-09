@@ -19,8 +19,9 @@ import { useAdminStore } from "../stores/admin";
 import NodeConfigDialog from "../components/nodes/NodeConfigDialog.vue";
 import SortDialog from "../components/common/SortDialog.vue";
 import CopyButton from "../components/common/CopyButton.vue";
-import { sortManagedNodes } from "../services/nodes";
+import { NODE_PRESSURE_WARN, sortManagedNodes } from "../services/nodes";
 import { toNodeGroup } from "../utils/crossLink";
+import { formatBytes } from "../utils/format";
 import { createPageSizePreference } from '../utils/pageSizePreference'
 
 const adminStore = useAdminStore();
@@ -631,6 +632,24 @@ function resolveNodeGroupChips(node) {
         });
     }
     return [{ id: null, name: t("nodes.groupEmpty") }];
+}
+
+function formatNodeSpeed(value) {
+    if (value === null || value === undefined) {
+        return t("nodes.runtime.speedPending");
+    }
+    return `${formatBytes(value)}/s`;
+}
+
+function formatNodePressure(runtime) {
+    const value = Math.round(runtime.pressure * 100);
+    if (runtime.pressureSource) {
+        return t("nodes.runtime.pressureBy", {
+            value,
+            source: t(`nodes.runtime.pressureSource.${runtime.pressureSource}`),
+        });
+    }
+    return t("nodes.runtime.pressure", { value });
 }
 
 function handleCreateNodeCommand(protocol) {
@@ -1448,6 +1467,70 @@ onUnmounted(function clearTimersOnUnmount() {
                 </el-table-column>
 
                 <el-table-column
+                    :label="t('nodes.table.runtime')"
+                    min-width="170"
+                >
+                    <template #default="{ row }">
+                        <div v-if="row.runtime" class="node-runtime">
+                            <span
+                                v-if="row.runtime.hasMetrics"
+                                class="node-runtime__speed"
+                                :title="
+                                    row.runtime.upSpeed === null
+                                        ? t('nodes.runtime.speedPendingHint')
+                                        : t('nodes.runtime.speedHint')
+                                "
+                            >
+                                ↑ {{ formatNodeSpeed(row.runtime.upSpeed) }}
+                                ↓ {{ formatNodeSpeed(row.runtime.downSpeed) }}
+                            </span>
+                            <span class="node-runtime__meta">
+                                <template v-if="row.runtime.connections !== null">
+                                    {{ t("nodes.runtime.connections", { count: row.runtime.connections }) }}
+                                </template>
+                                <template v-if="row.runtime.connections !== null && row.runtime.cpu !== null"> · </template>
+                                <template v-if="row.runtime.cpu !== null">
+                                    {{ t("nodes.runtime.cpu", { value: Math.round(row.runtime.cpu) }) }}
+                                </template>
+                            </span>
+                            <el-tag
+                                v-if="row.runtime.pressure !== null"
+                                :type="
+                                    row.runtime.pressure >= 1
+                                        ? 'danger'
+                                        : row.runtime.pressure >= NODE_PRESSURE_WARN
+                                          ? 'warning'
+                                          : 'info'
+                                "
+                                size="small"
+                                effect="plain"
+                                :title="t('nodes.runtime.pressureHint')"
+                            >
+                                {{ formatNodePressure(row.runtime) }}
+                            </el-tag>
+                            <el-tag
+                                v-if="row.runtime.trafficUncertain > 0"
+                                type="warning"
+                                size="small"
+                                effect="plain"
+                                :title="t('nodes.runtime.trafficUncertainHint')"
+                            >
+                                {{ t("nodes.runtime.trafficUncertain", { count: row.runtime.trafficUncertain }) }}
+                            </el-tag>
+                            <el-tag
+                                v-if="row.runtime.syncFailed > 0"
+                                type="info"
+                                size="small"
+                                effect="plain"
+                            >
+                                {{ t("nodes.runtime.syncFailed", { count: row.runtime.syncFailed }) }}
+                            </el-tag>
+                        </div>
+                        <span v-else class="node-runtime__empty">--</span>
+                    </template>
+                </el-table-column>
+
+                <el-table-column
                     :label="t('nodes.table.groups')"
                     min-width="120"
                 >
@@ -1635,6 +1718,26 @@ onUnmounted(function clearTimersOnUnmount() {
 }
 
 .node-online :deep(.el-icon) {
+    color: var(--muted);
+}
+
+.node-runtime {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    font-size: 12px;
+}
+
+.node-runtime__speed {
+    color: var(--text);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.node-runtime__meta,
+.node-runtime__empty {
     color: var(--muted);
 }
 
