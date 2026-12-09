@@ -130,6 +130,9 @@ export function normalizeRefund(raw) {
     goesToGroup: raw?.goes_to_group === undefined ? Number(raw?.amount_cash || 0) > 0 : Boolean(raw?.goes_to_group),
     inGroup: Boolean(raw?.in_group),
     windowHours: Number(raw?.window_hours || 0),
+    // 付款后可申请退款的截止时间（秒）：以「收款码无效」拒绝后用户重新申请也得在这之前；老后端没有
+    applyDeadline: Number(raw?.apply_deadline || 0),
+    applyDeadlineText: raw?.apply_deadline ? formatTimestamp(raw.apply_deadline) : '',
     trafficUsed: used,
     trafficLimit: limit,
     trafficUsedText: formatBytes(used),
@@ -287,7 +290,17 @@ function normalizeConfig(data) {
       botTokenSet: Boolean(s.refund_bot_token_set),
     },
     rejectCodes: (Array.isArray(data?.reject_codes) ? data.reject_codes : []).map(function toOption(item) {
-      return { code: String(item.code), text: String(item.text || '') }
+      const text = String(item.text || '')
+      return {
+        code: String(item.code),
+        text,
+        // 选项上显示的短名字（收款码无效的预设文案很长）；老后端没有就用预设文案
+        label: String(item.label || text),
+        // 能不能改写预设文案（custom 必须写；收款码无效可以改成「您上传的是支付宝账单截图…」）
+        editable: Boolean(item.editable ?? item.code === 'custom'),
+        // 用这个理由拒绝后用户能就这张订单重新申请（收款码无效）
+        resubmit: Boolean(item.resubmit),
+      }
     }),
     panelUrl: String(data?.panel_url || ''),
   }
