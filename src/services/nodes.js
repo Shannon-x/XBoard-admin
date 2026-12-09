@@ -153,6 +153,45 @@ function normalizeEchSettings(tlsSettings, tlsConfig) {
   };
 }
 
+function readSpeed(value) {
+  if (value === null || value === undefined || value === "") {
+    return null;
+  }
+  const numericValue = Number(value);
+  return Number.isFinite(numericValue) ? Math.max(0, numericValue) : null;
+}
+
+// 节点运行情况：getNodes 里后端附带的 metrics（节点上报的运行指标）与 load_status（CPU / 内存）。
+// 速率单位字节 / 秒；Rust 节点第一次上报或刚重启时后端还算不出速率，给的是 null。
+// 不上报指标的节点（Go 版 V2bX）两样都没有，返回 null，页面显示 --。
+export function normalizeNodeRuntime(node) {
+  const metrics =
+    node?.metrics && typeof node.metrics === "object" ? node.metrics : null;
+  const load =
+    node?.load_status && typeof node.load_status === "object"
+      ? node.load_status
+      : null;
+  if (!metrics && !load) {
+    return null;
+  }
+  const runtime =
+    metrics?.rust_runtime && typeof metrics.rust_runtime === "object"
+      ? metrics.rust_runtime
+      : null;
+  const cpu = Number(load?.cpu);
+
+  return {
+    hasMetrics: Boolean(metrics),
+    upSpeed: metrics ? readSpeed(metrics.inbound_speed) : null,
+    downSpeed: metrics ? readSpeed(metrics.outbound_speed) : null,
+    connections: metrics ? Number(metrics.active_connections ?? 0) || 0 : null,
+    cpu: load && Number.isFinite(cpu) ? cpu : null,
+    // 可能已入账、节点不敢重发的流量上报批次数（gemini 的 traffic_uncertain）
+    trafficUncertain: Number(runtime?.traffic_uncertain ?? 0) || 0,
+    syncFailed: Number(runtime?.failed ?? 0) || 0,
+  };
+}
+
 function normalizeManagedNode(node, index) {
   const status = resolveNodeStatus(node);
   const onlineUsers = Number(node.online ?? 0);
@@ -388,6 +427,7 @@ function normalizeManagedNode(node, index) {
     rate: formatNodeRate(node.rate),
     status,
     onlineUsers,
+    runtime: normalizeNodeRuntime(node),
     priority: Number(node.sort || index + 1),
     groupIds,
     groupNames: groupTags,
