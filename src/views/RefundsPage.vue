@@ -669,6 +669,7 @@ onMounted(function onMounted() {
                   class="refund-detail__qr"
                 />
                 <span v-else-if="detail.hasQr" v-loading="detailQrLoading" class="refund-detail__qr refund-detail__qr--empty" />
+                <span v-else-if="detail.qrPurgedAt" class="muted">退款已结束，收款码已于 {{ detail.qrPurgedAt }} 删除</span>
                 <span v-else class="muted">用户没有上传（这笔申请早于收款码必填）</span>
                 <span v-if="detail.hasQr" class="muted">用户的支付宝 / 微信收款码，进群时随卡片发给支付商，原路退不回就按它转账。点图放大</span>
               </span>

@@ -105,8 +105,10 @@ export function normalizeRefund(raw) {
     // 系统单号：支付渠道（牛牛支付）自己的交易号；接口单号：支付宝 / 微信那边的交易号（申请后向网关查，可能还没有）
     callbackNo: String(raw?.callback_no || ''),
     apiTradeNo: String(raw?.api_trade_no || ''),
-    // 用户上传的收款码：图本身用 fetchRefundQr 按需取
+    // 用户上传的收款码：图本身用 fetchRefundQr 按需取（图在 S3 桶里，由后端转成 data URL）。
+    // 退款结束过了保留期、用户撤销、账号注销后图会被删掉，这时 hasQr 为假、qrPurgedAt 是删除时间
     hasQr: Boolean(raw?.has_qr),
+    qrPurgedAt: raw?.qr_purged_at ? formatTimestamp(raw.qr_purged_at) : '',
     paidAt: formatTimestamp(paidAt),
     requestedAt: formatTimestamp(requestedAt),
     requestedShort: formatShortTime(requestedAt),
