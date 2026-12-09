@@ -271,10 +271,31 @@ const rejectSubmitting = ref(false)
 const rejectForm = reactive({ code: '', text: '' })
 const rejectCodes = ref([])
 
+const rejectOption = computed(function rejectOption() {
+  return rejectCodes.value.find(function match(item) { return item.code === rejectForm.code }) || null
+})
+
 const rejectPreview = computed(function rejectPreview() {
   if (rejectForm.code === 'custom') return rejectForm.text.trim()
-  return rejectCodes.value.find(function match(item) { return item.code === rejectForm.code })?.text || ''
+  // 可改写的理由（收款码无效）：写了就用写的，清空就回到预设
+  if (rejectOption.value?.editable) return rejectForm.text.trim() || rejectOption.value.text
+  return rejectOption.value?.text || ''
 })
+
+// 收款码无效拒绝后能不能重新申请：仍限付款后的时间窗（老后端没给截止时间时当作还能申请）
+const windowHoursNow = computed(function windowHoursNow() {
+  return config.value ? config.value.settings.windowHours : 48
+})
+const resubmitOpen = computed(function resubmitOpen() {
+  const deadline = rejectTarget.value?.applyDeadline || 0
+  return !deadline || deadline * 1000 > Date.now()
+})
+
+// 换理由时：可改写的预设理由把预设文案填进输入框，方便在它上面改（比如写明传的是支付宝账单截图）
+function pickRejectCode(code) {
+  const option = rejectCodes.value.find(function match(item) { return item.code === code })
+  rejectForm.text = option && option.editable && option.code !== 'custom' ? option.text : ''
+}
 
 async function ensureConfig() {
   if (config.value) return config.value
@@ -827,16 +848,29 @@ onMounted(function onMounted() {
         <el-alert v-else type="warning" :closable="false" show-icon style="margin-bottom: 14px" title="拒绝后用户的套餐立即恢复，理由会原样写进给用户的邮件。" />
         <el-form label-position="top">
           <el-form-item label="拒绝理由">
-            <el-radio-group v-model="rejectForm.code" class="reject-codes">
+            <el-radio-group v-model="rejectForm.code" class="reject-codes" @change="pickRejectCode">
               <el-radio v-for="item in rejectCodes" :key="item.code" :value="item.code">
-                {{ item.code === 'custom' ? '自己写' : item.text }}
+                {{ item.code === 'custom' ? '自己写' : item.label }}
               </el-radio>
             </el-radio-group>
           </el-form-item>
-          <el-form-item v-if="rejectForm.code === 'custom'" label="写给用户的理由">
-            <el-input v-model="rejectForm.text" type="textarea" :autosize="{ minRows: 2, maxRows: 5 }" maxlength="300" show-word-limit placeholder="用户会在邮件和订单页看到这段话" />
+          <el-form-item v-if="rejectOption && rejectOption.editable" :label="rejectForm.code === 'custom' ? '写给用户的理由' : '写给用户的理由（可以改，比如写明传的是什么图）'">
+            <el-input v-model="rejectForm.text" type="textarea" :autosize="{ minRows: 2, maxRows: 6 }" maxlength="500" show-word-limit placeholder="用户会在邮件和订单页看到这段话" />
           </el-form-item>
         </el-form>
+        <template v-if="rejectOption && rejectOption.resubmit">
+          <p v-if="resubmitOpen" class="reject-resubmit">
+            用这个理由拒绝后，用户可以在订单页重新申请、重新上传收款码，但仍要在付款后 {{ windowHoursNow }} 小时内<template v-if="rejectTarget.applyDeadlineText">（这一笔截至 {{ rejectTarget.applyDeadlineText }}）</template>，邮件里会写明。
+          </p>
+          <el-alert
+            v-else
+            type="warning"
+            :closable="false"
+            show-icon
+            style="margin: 4px 0 8px"
+            :title="`这一笔已经过了付款后 ${windowHoursNow} 小时的退款时限（截至 ${rejectTarget.applyDeadlineText}），用这个理由拒绝后用户也不能再申请了。`"
+          />
+        </template>
         <p v-if="rejectPreview" class="reject-preview">用户将看到：{{ rejectPreview }}</p>
       </div>
       <template #footer>
@@ -1113,6 +1147,13 @@ onMounted(function onMounted() {
   flex-direction: column;
   align-items: flex-start;
   gap: 2px;
+}
+
+.reject-resubmit {
+  margin: 4px 0 8px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--el-color-primary);
 }
 
 .reject-preview {
