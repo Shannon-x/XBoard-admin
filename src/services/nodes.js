@@ -153,6 +153,11 @@ function normalizeEchSettings(tlsSettings, tlsConfig) {
   };
 }
 
+// 与后端 NodeRuntimeMetrics::PRESSURE_SOURCES 一致
+const PRESSURE_SOURCES = ["cpu", "sessions", "egress", "memory"];
+// 达到这个负载就标黄；与后端告警阈值 monitor.node_pressure 的默认值一致
+export const NODE_PRESSURE_WARN = 0.8;
+
 function readSpeed(value) {
   if (value === null || value === undefined || value === "") {
     return null;
@@ -179,6 +184,14 @@ export function normalizeNodeRuntime(node) {
       ? metrics.rust_runtime
       : null;
   const cpu = Number(load?.cpu);
+  // 节点自评的负载（gemini）：CPU、连接名额、线路三者中最忙的一项，内存不足暂停接入时为 1。
+  // 后端只存有限的非负数；Go 版节点不报，为 null。
+  const pressure = Number(metrics?.pressure);
+  const hasPressure =
+    metrics?.pressure !== null &&
+    metrics?.pressure !== undefined &&
+    Number.isFinite(pressure) &&
+    pressure >= 0;
 
   return {
     hasMetrics: Boolean(metrics),
@@ -189,6 +202,11 @@ export function normalizeNodeRuntime(node) {
     // 可能已入账、节点不敢重发的流量上报批次数（gemini 的 traffic_uncertain）
     trafficUncertain: Number(runtime?.traffic_uncertain ?? 0) || 0,
     syncFailed: Number(runtime?.failed ?? 0) || 0,
+    pressure: hasPressure ? pressure : null,
+    pressureSource:
+      hasPressure && PRESSURE_SOURCES.includes(metrics?.pressure_source)
+        ? metrics.pressure_source
+        : null,
   };
 }
 

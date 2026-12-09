@@ -19,7 +19,7 @@ import { useAdminStore } from "../stores/admin";
 import NodeConfigDialog from "../components/nodes/NodeConfigDialog.vue";
 import SortDialog from "../components/common/SortDialog.vue";
 import CopyButton from "../components/common/CopyButton.vue";
-import { sortManagedNodes } from "../services/nodes";
+import { NODE_PRESSURE_WARN, sortManagedNodes } from "../services/nodes";
 import { toNodeGroup } from "../utils/crossLink";
 import { formatBytes } from "../utils/format";
 import { createPageSizePreference } from '../utils/pageSizePreference'
@@ -639,6 +639,17 @@ function formatNodeSpeed(value) {
         return t("nodes.runtime.speedPending");
     }
     return `${formatBytes(value)}/s`;
+}
+
+function formatNodePressure(runtime) {
+    const value = Math.round(runtime.pressure * 100);
+    if (runtime.pressureSource) {
+        return t("nodes.runtime.pressureBy", {
+            value,
+            source: t(`nodes.runtime.pressureSource.${runtime.pressureSource}`),
+        });
+    }
+    return t("nodes.runtime.pressure", { value });
 }
 
 function handleCreateNodeCommand(protocol) {
@@ -1482,6 +1493,21 @@ onUnmounted(function clearTimersOnUnmount() {
                                     {{ t("nodes.runtime.cpu", { value: Math.round(row.runtime.cpu) }) }}
                                 </template>
                             </span>
+                            <el-tag
+                                v-if="row.runtime.pressure !== null"
+                                :type="
+                                    row.runtime.pressure >= 1
+                                        ? 'danger'
+                                        : row.runtime.pressure >= NODE_PRESSURE_WARN
+                                          ? 'warning'
+                                          : 'info'
+                                "
+                                size="small"
+                                effect="plain"
+                                :title="t('nodes.runtime.pressureHint')"
+                            >
+                                {{ formatNodePressure(row.runtime) }}
+                            </el-tag>
                             <el-tag
                                 v-if="row.runtime.trafficUncertain > 0"
                                 type="warning"

@@ -1541,6 +1541,15 @@ export default {
       trafficUncertain: '流量待确认 {count} 批',
       trafficUncertainHint: '这些流量上报发出后没收到面板确认，可能已经入账；节点不会自动重发，以免重复计费',
       syncFailed: '同步失败 {count} 次',
+      pressure: '负载 {value}%',
+      pressureBy: '负载 {value}%（{source}）',
+      pressureHint: '节点自评：CPU、连接名额、线路三者中最忙的一项；内存不足、暂停接入新连接时为 100%。持续高负载 10 分钟会进系统告警',
+      pressureSource: {
+        cpu: 'CPU',
+        sessions: '连接名额',
+        egress: '线路',
+        memory: '内存不足',
+      },
     },
     pagination: {
       eyebrow: '分页导航',
