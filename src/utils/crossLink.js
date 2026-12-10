@@ -113,9 +113,27 @@ export function toMailDelivery(email) {
   return { name: 'mailDelivery', query: isLinkable(email) ? { email: String(email) } : {} }
 }
 
-/** 跳转到「用户访问记录」并打开某用户的日汇总。 */
-export function toAccessLogs(id) {
-  return { name: 'accessLogs', query: isLinkable(id) ? { user_id: String(id) } : {} }
+/**
+ * 跳转到「用户访问记录」并打开某用户的日汇总。
+ * 带上 from / to（YYYY-MM-DD）时汇总和明细的日期都预先选好；host 预填进明细的「目标包含」。
+ */
+export function toAccessLogs(id, { from, to, host } = {}) {
+  const query = {}
+  if (isLinkable(id)) query.user_id = String(id)
+  if (isLinkable(from)) query.from = String(from)
+  if (isLinkable(to || from)) query.to = String(to || from)
+  if (isLinkable(host)) query.host = String(host)
+  return { name: 'accessLogs', query }
+}
+
+/** 跳转到「访问分析」（全站的网站、节点、用户排行）。 */
+export function toAccessStats(tab) {
+  return { name: 'accessStats', query: isLinkable(tab) ? { tab: String(tab) } : {} }
+}
+
+/** 跳转到「节点流量」，带节点 ID 时直接打开这个节点的详情。 */
+export function toNodeTraffic(id) {
+  return { name: 'nodeTraffic', query: isLinkable(id) ? { node_id: String(id) } : {} }
 }
 
 /** 跳转到「滥用预警」并列出某用户的全部预警（含已处理的）。 */

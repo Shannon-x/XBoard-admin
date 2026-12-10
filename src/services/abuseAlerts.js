@@ -62,6 +62,7 @@ export function createEmptyAbuseOverview() {
     users24h: 0,
     unscannedBatches: 0,
     lastScannedAt: 0,
+    watchEntries: 0,
     rules: [],
     trial: { days: 7, multiples: [], metrics: [] },
   }
@@ -82,13 +83,33 @@ export async function fetchAbuseOverview() {
     users24h: toCount(data.users_24h),
     unscannedBatches: toCount(data.unscanned_batches),
     lastScannedAt: toCount(data.last_scanned_at),
+    // 名单网站一共填了多少条；0 条时「访问名单网站」这条规则不生效
+    watchEntries: toCount(data.watch_entries),
     rules: (Array.isArray(data.rules) ? data.rules : []).map(function mapRule(rule) {
       return {
         rule: String(rule.rule),
         label: String(rule.label || rule.rule),
         enable: Boolean(rule.enable),
         open: toCount(rule.open),
-        metrics: Array.isArray(rule.metrics) ? rule.metrics : [],
+        // 这条规则能不能按节点豁免、已经豁免了哪些节点
+        nodeExemptable: Boolean(rule.node_exemptable),
+        exemptNodes: (Array.isArray(rule.exempt_nodes) ? rule.exempt_nodes : []).map(function mapNode(node) {
+          return { id: toCount(node.node_id), name: node.node_name ? String(node.node_name) : '' }
+        }),
+        metrics: (Array.isArray(rule.metrics) ? rule.metrics : []).map(function mapMetric(metric) {
+          return {
+            ...metric,
+            // 哪些套餐在这条判定上单独设了阈值
+            planOverrides: (Array.isArray(metric.plan_overrides) ? metric.plan_overrides : []).map(function mapOverride(row) {
+              return {
+                planId: toCount(row.plan_id),
+                planName: row.plan_name ? String(row.plan_name) : '',
+                value: toCount(row.value),
+                text: String(row.text || ''),
+              }
+            }),
+          }
+        }),
       }
     }),
     trial: {

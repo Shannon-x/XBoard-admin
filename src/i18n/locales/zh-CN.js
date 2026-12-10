@@ -133,6 +133,14 @@ export default {
       title: '滥用预警',
       eyebrow: '用户管理',
     },
+    accessStats: {
+      title: '访问分析',
+      eyebrow: '用户管理',
+    },
+    nodeTraffic: {
+      title: '节点流量',
+      eyebrow: '节点管理',
+    },
     aiAssistant: {
       title: 'AI 助手',
       eyebrow: '用户管理',
@@ -240,7 +248,9 @@ export default {
     mailDelivery: '邮件投递',
     aiAssistant: 'AI 助手',
     accessLogs: '访问记录',
+    accessStats: '访问分析',
     abuseAlerts: '滥用预警',
+    nodeTraffic: '节点流量',
   },
   auth: {
     login: '登录',
@@ -498,7 +508,7 @@ export default {
       },
       abuse: {
         title: '滥用预警',
-        description: '面板每 5 分钟检查一次，发现疑似滥用的账号就在「滥用预警」页记一条并发通知。只预警，不会自动封禁或限速。下面每条判定的阈值填 0 表示不看这一条。默认阈值是估的，建议先打开预警、关掉两个通知开关跑几天，在预警页的「规则与试算」里看各阈值会命中多少用户，调好再开通知。扫描、垃圾邮件、BT、高频连接和「一天内的来源网段」来自访问记录，只覆盖 Rust 节点，并且要先开启用户访问记录。',
+        description: '面板每 5 分钟检查一次，发现疑似滥用的账号就在「滥用预警」页记一条并发通知。只预警，不会自动封禁或限速。下面每条判定的阈值填 0 表示不看这一条。默认阈值是估的，建议先打开预警、关掉两个通知开关跑几天，在预警页的「规则与试算」里看各阈值会命中多少用户，调好再开通知。扫描、垃圾邮件、BT、高频连接、名单网站、多账号同源、挂机和「一天内的来源网段」来自访问记录，只覆盖 Rust 节点，并且要先开启用户访问记录。最下面可以给某个套餐单独设阈值、让某个节点不参与某几条规则。',
       },
       ticketAttachment: {
         title: '工单附件',
@@ -722,7 +732,7 @@ export default {
       },
       abuseShareEnable: {
         label: '账号共享：检查',
-        description: '关闭后下面三项都不看。来源网段的算法：IPv4 取前 24 位，IPv6 取前 48 位，所以一部手机同时有 IPv4 和 IPv6、家里几台设备各有各的 IPv6 地址，都只算一两个网段。',
+        description: '关闭后下面四项都不看。来源网段的算法：IPv4 取前 24 位，IPv6 取前 48 位，所以一部手机同时有 IPv4 和 IPv6、家里几台设备各有各的 IPv6 地址，都只算一两个网段。',
       },
       abuseShareOnline: {
         label: '账号共享：同时在线的来源网段（个）',
@@ -736,9 +746,13 @@ export default {
         label: '账号共享：一天内出现过的来源网段（个）',
         description: '默认 15。同一账号一天里先后从这么多个不同网段连接过。来自访问记录，只覆盖 Rust 节点。',
       },
+      abuseShareDevices: {
+        label: '账号共享：同时在线的来源网段超出设备上限（个）',
+        description: '默认 2。只看设了设备上限的用户：同时在线的来源网段数比他的设备上限多出这么多个，并且持续达到上面的时间才预警。留 2 个的余量是因为一部手机同时走 IPv4 和 IPv6 就是两个网段，单设备套餐不能因此被算成共享。覆盖全部节点。',
+      },
       abuseTrafficEnable: {
         label: '流量异常：检查',
-        description: '关闭后下面三项都不看。这里的流量是实际流量，已经把节点倍率除回去，覆盖全部节点。',
+        description: '关闭后下面五项都不看。这里的流量是实际流量，已经把节点倍率除回去，覆盖全部节点。',
       },
       abuseTrafficDaily: {
         label: '流量异常：单日流量（GB）',
@@ -751,6 +765,14 @@ export default {
       abuseTrafficSpikeMultiple: {
         label: '流量异常：是平时的多少倍',
         description: '2 到 1000，默认 5。',
+      },
+      abuseTrafficNew: {
+        label: '流量异常：新注册账号的单日流量（GB）',
+        description: '默认 20。注册不到下一项天数的账号，一天的实际流量达到这个数就预警。试用号、刚买就猛跑的号多半是拿去分享或者跑任务的，不等它跑到上面的单日流量。',
+      },
+      abuseTrafficNewDays: {
+        label: '流量异常：注册多少天以内算新账号',
+        description: '1 到 90，默认 3。',
       },
       abuseScanEnable: {
         label: '扫描、爆破：检查',
@@ -819,6 +841,51 @@ export default {
       abuseFloodTarget: {
         label: '高频连接：一小时内对同一目标的连接（条）',
         description: '默认 5000。对同一个 IP 或域名的同一端口。',
+      },
+      abuseWatchEnable: {
+        label: '访问名单网站：检查',
+        description: '关闭后下面两项都不看。名单是空的时候这条规则本来也不生效。来自访问记录，只覆盖 Rust 节点。',
+      },
+      abuseWatchDomains: {
+        label: '名单网站',
+        description: '一行一个，最多 2000 条，# 开头的行是注释。带点的按域名算，连同子域名一起（bad.example 也匹配 www.bad.example，不匹配 notbad.example）；不带点的是关键字，域名里含它就算，至少 3 个字符；IP 按原样匹配。直接贴网址也行，会去掉 https:// 和路径。访问记录里只有域名和 IP，没有网址路径，所以只能按站点判。',
+        placeholder: '# 一行一个\nbad.example\ncasino\n203.0.113.66',
+      },
+      abuseWatchHits: {
+        label: '访问名单网站：一小时内访问的次数',
+        description: '默认 1，访问一次就预警。预警里会列出访问了名单里的哪些目标、各多少次。',
+      },
+      abuseMultiEnable: {
+        label: '多账号同源：检查',
+        description: '关闭后下一项不看。看的是同一个来源 IP 上登了多少个账号，批量注册试用号、一个人倒卖一堆号会这样。来自访问分析的每日汇总（每 15 分钟更新），只覆盖 Rust 节点。',
+      },
+      abuseMultiAccounts: {
+        label: '多账号同源：同一个来源 IP 一天里登过的账号（个）',
+        description: '默认 4。按 IP 而不是网段算。校园网、公司出口、运营商大内网也会让不相干的账号落在同一个 IP 上，确认没问题的可以在预警页给用户加豁免。预警里会列出同一个 IP 上的其它账号。',
+      },
+      abuseBotEnable: {
+        label: '挂机、当服务器用：检查',
+        description: '关闭后下面三项都不看。人会睡觉，下载器、爬虫、拿节点做中转或者共享给很多人的账号不会：连续几天、每天有二十来个小时都在跑流量。来自访问分析的每日汇总，只覆盖 Rust 节点。',
+      },
+      abuseBotHours: {
+        label: '挂机：一天里有多少个小时在跑流量',
+        description: '0 到 24，默认 20。只数流量超过下面门槛的小时。连续几天里最少的那天也达到这个数才预警，预警记在昨天名下。',
+      },
+      abuseBotDays: {
+        label: '挂机：连续多少天',
+        description: '1 到 14，默认 3。',
+      },
+      abuseBotHourMb: {
+        label: '挂机：一个小时多少流量才算在用（MB）',
+        description: '默认 50。手机后台偶尔几 KB 的心跳不算。',
+      },
+      abusePlanOverrides: {
+        label: '按套餐单独设阈值',
+        description: '某个套餐在某条判定上用自己的阈值，没单独设的套餐用上面的。填 0 表示这个套餐不看这一条。单位和上面一样（流量是 GB）。',
+      },
+      abuseNodeExempt: {
+        label: '按节点豁免规则',
+        description: '这个节点上的连接不参与选中的规则。例如允许 BT 的节点不看「BT、P2P」，落地在家宽的节点不看「账号共享」。',
       },
       ticketAttachmentEnable: {
         label: '启用工单附件',

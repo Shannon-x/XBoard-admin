@@ -2,6 +2,8 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import AbuseNodeExemptEditor from './AbuseNodeExemptEditor.vue'
+import AbusePlanOverridesEditor from './AbusePlanOverridesEditor.vue'
 import MonacoTemplateEditor from './MonacoTemplateEditor.vue'
 import RechargeTiersEditor from './RechargeTiersEditor.vue'
 import WithdrawChainsEditor from './WithdrawChainsEditor.vue'
@@ -285,7 +287,7 @@ function resolveSelectOptions(field) {
             class="settings-field"
             :class="{
               'settings-field--code-tabs': field.type === 'codeTabs',
-              'settings-field--block': field.type === 'withdrawChains' || field.type === 'withdrawRate' || field.type === 'checkboxGroup' || field.type === 'rechargeTiers',
+              'settings-field--block': field.type === 'withdrawChains' || field.type === 'withdrawRate' || field.type === 'checkboxGroup' || field.type === 'rechargeTiers' || field.type === 'abusePlanOverrides' || field.type === 'abuseNodeExempt',
               'settings-field--switch': field.type === 'switch',
               'settings-field--compact': field.tone === 'compact',
             }"
@@ -355,6 +357,18 @@ function resolveSelectOptions(field) {
                 :max-tiers="field.maxTiers"
                 :empty-text="field.emptyKey ? safeT(field.emptyKey) : undefined"
                 :tip="field.tipKey ? safeT(field.tipKey) : undefined"
+                @update:model-value="updateFieldValue(field, $event)"
+              />
+
+              <AbusePlanOverridesEditor
+                v-else-if="field.type === 'abusePlanOverrides'"
+                :model-value="resolveFieldValue(field)"
+                @update:model-value="updateFieldValue(field, $event)"
+              />
+
+              <AbuseNodeExemptEditor
+                v-else-if="field.type === 'abuseNodeExempt'"
+                :model-value="resolveFieldValue(field)"
                 @update:model-value="updateFieldValue(field, $event)"
               />
 
