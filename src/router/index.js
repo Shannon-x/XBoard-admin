@@ -27,6 +27,8 @@ const RechargesPage = () => import('../views/RechargesPage.vue')
 const MailDeliveryPage = () => import('../views/MailDeliveryPage.vue')
 const AbuseAlertsPage = () => import('../views/AbuseAlertsPage.vue')
 const AccessLogsPage = () => import('../views/AccessLogsPage.vue')
+const AccessStatsPage = () => import('../views/AccessStatsPage.vue')
+const NodeTrafficPage = () => import('../views/NodeTrafficPage.vue')
 const AiAssistantPage = () => import('../views/AiAssistantPage.vue')
 const UsersPage = () => import('../views/UsersPage.vue')
 const WithdrawalsPage = () => import('../views/WithdrawalsPage.vue')
@@ -143,6 +145,14 @@ const ROUTE_META_KEYS = {
   abuseAlerts: {
     title: 'routes.abuseAlerts.title',
     eyebrow: 'routes.abuseAlerts.eyebrow',
+  },
+  accessStats: {
+    title: 'routes.accessStats.title',
+    eyebrow: 'routes.accessStats.eyebrow',
+  },
+  nodeTraffic: {
+    title: 'routes.nodeTraffic.title',
+    eyebrow: 'routes.nodeTraffic.eyebrow',
   },
   aiAssistant: {
     title: 'routes.aiAssistant.title',
@@ -332,6 +342,24 @@ const routes = [
         meta: {
           titleKey: ROUTE_META_KEYS.abuseAlerts.title,
           eyebrowKey: ROUTE_META_KEYS.abuseAlerts.eyebrow,
+        },
+      },
+      {
+        path: 'access-stats',
+        name: 'accessStats',
+        component: AccessStatsPage,
+        meta: {
+          titleKey: ROUTE_META_KEYS.accessStats.title,
+          eyebrowKey: ROUTE_META_KEYS.accessStats.eyebrow,
+        },
+      },
+      {
+        path: 'node-traffic',
+        name: 'nodeTraffic',
+        component: NodeTrafficPage,
+        meta: {
+          titleKey: ROUTE_META_KEYS.nodeTraffic.title,
+          eyebrowKey: ROUTE_META_KEYS.nodeTraffic.eyebrow,
         },
       },
       {

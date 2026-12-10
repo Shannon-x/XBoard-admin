@@ -9,7 +9,8 @@ const COMMISSION_NOTIFY_FREQUENCIES = ['instant', 'daily', 'weekly']
 
 /**
  * 滥用预警（后端 abuse 组，见 Xboard-sh App\Services\Abuse\AbuseConfig）：
- * [表单键, 后端键, 类型, 默认值]。阈值填 0 表示不看这一条，流量的两个阈值单位是 GB。
+ * [表单键, 后端键, 类型, 默认值]。阈值填 0 表示不看这一条，流量的几个阈值单位是 GB。
+ * planOverrides / nodeExempt 两项是数组：某个套餐在某条判定上单独的阈值、某个节点不参与哪几条规则。
  */
 const ABUSE_SETTING_FIELDS = [
   ['abuseEnable', 'abuse_enable', 'bool', false],
@@ -41,6 +42,20 @@ const ABUSE_SETTING_FIELDS = [
   ['abuseFloodEnable', 'abuse_flood_enable', 'bool', true],
   ['abuseFloodConns', 'abuse_flood_conns', 'int', 30000],
   ['abuseFloodTarget', 'abuse_flood_target', 'int', 5000],
+  ['abuseShareDevices', 'abuse_share_devices', 'int', 2],
+  ['abuseTrafficNew', 'abuse_traffic_new', 'int', 20],
+  ['abuseTrafficNewDays', 'abuse_traffic_new_days', 'int', 3],
+  ['abuseWatchEnable', 'abuse_watch_enable', 'bool', true],
+  ['abuseWatchHits', 'abuse_watch_hits', 'int', 1],
+  ['abuseWatchDomains', 'abuse_watch_domains', 'text', ''],
+  ['abuseMultiEnable', 'abuse_multi_enable', 'bool', true],
+  ['abuseMultiAccounts', 'abuse_multi_accounts', 'int', 4],
+  ['abuseBotEnable', 'abuse_bot_enable', 'bool', true],
+  ['abuseBotHours', 'abuse_bot_hours', 'int', 20],
+  ['abuseBotDays', 'abuse_bot_days', 'int', 3],
+  ['abuseBotHourMb', 'abuse_bot_hour_mb', 'int', 50],
+  ['abusePlanOverrides', 'abuse_plan_overrides', 'planOverrides', []],
+  ['abuseNodeExempt', 'abuse_node_exempt', 'nodeExempt', []],
 ]
 
 export function createEmptySiteSettings() {
@@ -1333,6 +1348,18 @@ function normalizeAbuseSettings(group) {
       return [formKey, raw !== undefined && raw !== null && raw !== '' && Number.isFinite(parsed) && parsed >= 0 ? Math.floor(parsed) : defaultValue]
     }
 
+    if (kind === 'planOverrides') {
+      return [formKey, (Array.isArray(raw) ? raw : []).map(function mapOverride(row) {
+        return { planId: Number(row?.plan_id || 0), metric: String(row?.metric || ''), value: Math.max(0, Math.floor(Number(row?.value || 0))) }
+      })]
+    }
+
+    if (kind === 'nodeExempt') {
+      return [formKey, (Array.isArray(raw) ? raw : []).map(function mapExempt(row) {
+        return { nodeId: Number(row?.node_id || 0), rules: Array.isArray(row?.rules) ? row.rules.map(String) : [] }
+      })]
+    }
+
     return [formKey, raw === undefined || raw === null ? defaultValue : String(raw)]
   }))
 }
@@ -1348,6 +1375,23 @@ function createAbuseSettingsPayload(settings = {}) {
     if (kind === 'int') {
       const parsed = Number(raw)
       return [backendKey, raw !== undefined && raw !== null && raw !== '' && Number.isFinite(parsed) && parsed >= 0 ? Math.floor(parsed) : defaultValue]
+    }
+
+    // 没选全的行（没选套餐、没选判定、没选节点或规则）不提交
+    if (kind === 'planOverrides') {
+      return [backendKey, (Array.isArray(raw) ? raw : [])
+        .filter(function complete(row) { return Number(row?.planId) > 0 && row?.metric })
+        .map(function toOverride(row) {
+          return { plan_id: Number(row.planId), metric: String(row.metric), value: Math.max(0, Math.floor(Number(row.value || 0))) }
+        })]
+    }
+
+    if (kind === 'nodeExempt') {
+      return [backendKey, (Array.isArray(raw) ? raw : [])
+        .filter(function complete(row) { return Number(row?.nodeId) > 0 && Array.isArray(row?.rules) && row.rules.length })
+        .map(function toExempt(row) {
+          return { node_id: Number(row.nodeId), rules: row.rules.map(String) }
+        })]
     }
 
     return [backendKey, String(raw ?? defaultValue).trim()]

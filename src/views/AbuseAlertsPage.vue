@@ -54,7 +54,7 @@ const statusAlert = computed(() => {
   if (!overview.value.accessLogRecording) {
     return {
       type: 'warning',
-      title: '访问记录没有在记录，所以扫描、垃圾邮件、BT、高频连接和「一天内的来源网段」没有数据。同时在线的来源网段和流量异常照常检查，覆盖全部节点。',
+      title: '访问记录没有在记录，所以扫描、垃圾邮件、BT、高频连接、名单网站、多账号同源、挂机和「一天内的来源网段」没有数据。同时在线的来源网段、超出设备上限和流量异常照常检查，覆盖全部节点。',
     }
   }
   return null
@@ -321,6 +321,10 @@ const trialRows = computed(() => {
         thresholdText: metric.threshold_text || '',
         needsAccessLog: Boolean(metric.needs_access_log),
         users: trialByMetric[metric.metric]?.users || {},
+        planOverrides: metric.planOverrides || [],
+        exemptNodes: rule.exemptNodes || [],
+        // 名单是空的：这条规则没有东西可比
+        emptyWatch: rule.rule === 'watch' && !overview.value.watchEntries,
       })
     })
   })
@@ -337,7 +341,8 @@ function trialSpan({ row, columnIndex, rowIndex }) {
 }
 
 function trialUsers(row, multiple) {
-  if (!row.thresholdText) return '--'
+  // 全局不看、也没有哪个套餐单独设过：没有人会命中
+  if (!row.thresholdText && !row.planOverrides.length) return '--'
   return Number(row.users[String(multiple)] || 0).toLocaleString()
 }
 
@@ -380,7 +385,7 @@ onMounted(() => {
   <section class="page-stack abuse-page">
     <SectionCard
       title="滥用预警"
-      description="面板每 5 分钟检查一次账号共享、流量异常、扫描爆破、垃圾邮件、BT 和高频连接，命中阈值就在这里记一条并发通知。系统只预警，封禁和限速仍由你在用户管理里手动处理。每次查看和处理都会记入审计日志。"
+      description="面板每 5 分钟检查一次账号共享、流量异常、扫描爆破、垃圾邮件、BT、高频连接、名单网站、多账号同源和挂机，命中阈值就在这里记一条并发通知。系统只预警，封禁和限速仍由你在用户管理里手动处理。每次查看和处理都会记入审计日志。"
     >
       <template #actions>
         <div class="abuse-actions">
@@ -533,7 +538,7 @@ onMounted(() => {
                   <div class="abuse-evidence__row">
                     <span class="abuse-evidence__label">去处理</span>
                     <div class="abuse-links">
-                      <el-button link type="primary" @click="router.push(toAccessLogs(row.userId))">查看访问记录</el-button>
+                      <el-button link type="primary" @click="router.push(toAccessLogs(row.userId, { from: row.dt, to: row.dt }))">查看当天的访问记录</el-button>
                       <el-button link type="primary" @click="router.push(toUser(row.userId, row.user?.email))">在用户管理里打开（封禁、限速）</el-button>
                     </div>
                   </div>
@@ -613,16 +618,27 @@ onMounted(() => {
               <template #default="{ row }">
                 {{ row.ruleLabel }}
                 <el-tag v-if="!row.ruleEnable" size="small" type="info" effect="plain">已关闭</el-tag>
+                <div v-if="row.exemptNodes.length" class="abuse-sub">
+                  不看的节点：{{ row.exemptNodes.map((node) => node.name || `#${node.id}`).join('、') }}
+                </div>
               </template>
             </el-table-column>
             <el-table-column label="判定" min-width="230">
               <template #default="{ row }">
                 {{ row.label }}
                 <div class="abuse-sub">{{ row.needsAccessLog ? '来自访问记录，只覆盖 Rust 节点' : '全部节点' }}</div>
+                <div v-if="row.planOverrides.length" class="abuse-overrides">
+                  <el-tag v-for="item in row.planOverrides" :key="item.planId" size="small" type="info" effect="plain">
+                    {{ item.planName || `套餐 #${item.planId}` }}：{{ item.text }}
+                  </el-tag>
+                </div>
               </template>
             </el-table-column>
             <el-table-column label="当前阈值" width="104">
-              <template #default="{ row }">{{ row.thresholdText || '不看' }}</template>
+              <template #default="{ row }">
+                {{ row.thresholdText || '不看' }}
+                <div v-if="row.emptyWatch" class="abuse-sub">名单是空的</div>
+              </template>
             </el-table-column>
             <el-table-column label="把阈值设成当前的几倍，会命中多少个用户" align="center">
               <el-table-column
@@ -640,7 +656,7 @@ onMounted(() => {
           </el-table>
           <div class="abuse-form abuse-form--after">
             <el-button type="primary" plain @click="router.push(toSettings('abuse'))">去调整阈值</el-button>
-            <span class="abuse-hint">数字是命中的用户数。阈值填 0 表示不看这一条。</span>
+            <span class="abuse-hint">数字是命中的用户数，每个人按自己套餐的阈值算。阈值填 0 表示不看这一条。判定下面的小标签是单独设了阈值的套餐，规则下面列的是不参与这条规则的节点，都在「去调整阈值」里改。</span>
           </div>
         </el-tab-pane>
 
@@ -728,6 +744,13 @@ onMounted(() => {
 </template>
 
 <style scoped>
+.abuse-overrides {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  margin-top: 4px;
+}
+
 .abuse-actions {
   display: flex;
   flex-shrink: 0;

@@ -230,6 +230,18 @@ function refreshAll() {
 onMounted(() => {
   loadOverview()
   const fromRoute = String(route.query.user_id || '')
+  // 从预警、访问分析跳过来时带着日期和目标：汇总和明细的条件都预先填好
+  const isDate = (value) => /^\d{4}-\d{2}-\d{2}$/.test(String(value || ''))
+  if (isDate(route.query.from) && isDate(route.query.to)) {
+    summaryRange.value = [String(route.query.from), String(route.query.to)]
+    const last = String(route.query.to)
+    const first = String(route.query.from)
+    // 明细一次最多 7 天，范围太长时只预选最后一天
+    detailRange.value = Math.round((new Date(last) - new Date(first)) / 86400000) < 7 ? [first, last] : [last, last]
+  }
+  if (route.query.host) {
+    detailHost.value = String(route.query.host).slice(0, 190)
+  }
   if (/^\d+$/.test(fromRoute)) {
     userId.value = fromRoute
     loadSummary()
