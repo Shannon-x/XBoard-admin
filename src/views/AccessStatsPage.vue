@@ -317,7 +317,7 @@ onMounted(() => reload())
   <section class="page-stack stat-page">
     <SectionCard
       title="访问分析"
-      description="全站用户访问什么网站最多、各节点和出站的连接质量、时段、用户和共用来源的排行。数据来自 Rust 节点的访问记录，面板每 15 分钟汇总一次。只有管理员能看，每次查看都会记入审计日志。"
+      description="全站用户访问什么网站最多、各节点和出站的连接质量、时段、用户和共用来源的排行。数据来自 Rust 节点的访问记录，面板定时汇总：白天约每 15 分钟一次，当天数据多了以后间隔会自动拉长，晚上可能一个多小时才更新一次。只有管理员能看，每次查看都会记入审计日志。"
     >
       <template #actions>
         <el-button :icon="RefreshCw" class="ghost-btn small" plain type="info" :loading="overviewLoading" @click="reload(true)">刷新</el-button>
@@ -351,7 +351,7 @@ onMounted(() => reload())
         v-if="neverRolled"
         type="info"
         :closable="false"
-        title="还没有汇总数据。访问分析靠「用户访问记录」，只覆盖 Rust 节点：先在系统设置里开启访问记录，之后面板每 15 分钟汇总一次。"
+        title="还没有汇总数据。访问分析靠「用户访问记录」，只覆盖 Rust 节点：先在系统设置里开启访问记录，之后面板会定时汇总（第一次最多等 15 分钟）。"
         class="stat-alert"
       >
         <el-button link type="primary" @click="router.push(toSettings('accessLog'))">去设置</el-button>

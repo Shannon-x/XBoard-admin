@@ -3,7 +3,7 @@ import { buildSecureV2ApiUrl, requestDashboardMutation } from './api'
 /**
  * 访问分析（admin/accessStat/*）和节点流量（admin/nodeTraffic/*）。只有管理员能调。
  * 和访问记录一样全部是 POST、路径不以 fetch / detail 结尾：只读令牌调不到，每次查看都进后台审计日志。
- * 访问分析读的是面板每 15 分钟汇总一次的按天统计（只覆盖 Rust 节点）；
+ * 访问分析读的是面板定时汇总的按天统计（只覆盖 Rust 节点；白天约每 15 分钟一次，当天数据多了间隔会自动拉长）；
  * 节点流量读节点的流量上报（V2bX 和 Rust 节点都有），最多两个月。
  * 见 Xboard-sh docs/access-stat.md。
  */
