@@ -478,7 +478,7 @@ onMounted(function onMounted() {
   <section class="page-stack">
     <SectionCard
       title="自助退款"
-      description="用户在付款后限定时间内、用量不超过上限时申请的全额退款。申请时套餐已停用，先过一段冷静期（用户可以撤销）；之后订单号发到支付商的群，支付商原路退完款在群里点确认，系统会取消订单、扣回返利并发退款凭证。这里也能认领和确认，拒绝和撤回拒绝只能在这里做。"
+      description="用户在付款后限定时间内、用量不超过上限时申请的全额退款。申请时套餐已停用，先过一段冷静期（用户可以撤销）；之后订单号发到支付商的群，支付商原路退完款在群里点确认，系统会取消订单、扣回返利并发退款凭证。钱打不出去的单（收款码不能用等）支付商可以在群里直接退回并写明理由，用户在时限内可以重新申请。这里也能认领和确认，出于业务原因的拒绝和撤回拒绝只能在这里做。"
     >
       <template #actions>
         <el-space wrap>
@@ -749,9 +749,26 @@ onMounted(function onMounted() {
               <span class="refund-detail__val mono">{{ detail.gatewayRefundNo }}</span>
             </template>
 
+            <template v-if="detail.resubmitOf">
+              <span class="refund-detail__label">重新申请</span>
+              <span class="refund-detail__val">上一张 <span class="mono">{{ detail.resubmitOf }}</span> 被退回或因收款码无效被拒绝，这张是用户重新提交的</span>
+            </template>
+
             <template v-if="detail.rejectReason">
-              <span class="refund-detail__label">{{ detail.isWithdrawing ? '拒绝理由（待生效）' : '拒绝理由' }}</span>
+              <span class="refund-detail__label">{{ detail.isWithdrawing ? '拒绝理由（待生效）' : detail.bounce ? '退回理由' : '拒绝理由' }}</span>
               <span class="refund-detail__val">{{ detail.rejectReason }}</span>
+            </template>
+
+            <template v-if="detail.bounce">
+              <span class="refund-detail__label">群里退回</span>
+              <span class="refund-detail__val">
+                {{ detail.bounce.by || '处理人员' }} 于 {{ detail.bounce.at }} 在群里退回（钱打不出去），套餐已恢复、理由已发给用户。
+                <span v-if="detail.applyDeadlineText" class="muted">
+                  {{ detail.applyDeadline * 1000 > Date.now()
+                    ? `用户在 ${detail.applyDeadlineText} 之前可以重新申请`
+                    : `重新申请的时限（${detail.applyDeadlineText}）已过，用户不能再自助退款` }}；退错了可以「撤回拒绝」。
+                </span>
+              </span>
             </template>
 
             <template v-if="detail.withdraw && detail.withdraw.outcome">
