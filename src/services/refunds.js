@@ -9,8 +9,9 @@ import { formatBytes, formatCents, formatTimestamp } from '../utils/format'
 /**
  * 自助退款（admin/refund/*）：用户在付款后限时、限流量内申请的全额退款。
  * 申请先过一段冷静期（用户可以撤销），之后单号和用户的收款码发到支付商所在的 Telegram 群，支付商原路退款后在群里点确认；
- * 这里和群里走的是同一套后端动作，状态以后端为准。拒绝只能在这里做；已经发到群里的单，拒绝要支付商在群里确认没退过才生效
- * （先变成「撤回待确认」，群外的转账后端看不到）。
+ * 这里和群里走的是同一套后端动作，状态以后端为准。出于业务原因的拒绝只能在这里做；已经发到群里的单，拒绝要支付商在群里
+ * 确认没退过才生效（先变成「撤回待确认」，群外的转账后端看不到）。钱打不出去的单（收款码不能用等）支付商可以在群里直接
+ * 退回并写明理由：这里看到的是「已拒绝」，详情里写着是谁在群里退回的，用户在付款后的时限内可以重新申请。
  * 金额一律是后端的「分」。
  */
 
@@ -42,6 +43,7 @@ const TIMELINE_ACTION = {
   reopened: '撤回拒绝',
   withdraw_requested: '发起撤回（单子已在群里，等支付商确认没退过）',
   withdraw_confirmed: '在群里确认没退过，拒绝生效',
+  bounced: '在群里退回（钱打不出去，用户可重新申请）',
 }
 
 export function createEmptyRefundsPagination() {
@@ -161,6 +163,15 @@ export function normalizeRefund(raw) {
           confirmedAt: formatTimestamp(raw.withdraw.confirmed_at),
         }
       : null,
+    // 支付商（或群里别的处理人员）在群里退回的：谁、什么时候点的；理由就是 rejectReason。老后端没有
+    bounce: raw?.bounce
+      ? {
+          by: String(raw.bounce.by || ''),
+          at: formatTimestamp(raw.bounce.at),
+        }
+      : null,
+    // 这张是重新申请的：上一张退款单的单号（被退回或因收款码无效被拒绝）。老后端没有
+    resubmitOf: String(raw?.resubmit_of || ''),
     gatewayRefundNo: String(raw?.gateway_refund_no || ''),
     paymentCheck: raw?.payment_check
       ? { label: String(raw.payment_check.label || ''), abnormal: Boolean(raw.payment_check.abnormal) }
