@@ -113,6 +113,10 @@ export default {
       title: '账号注销',
       eyebrow: '用户管理',
     },
+    bans: {
+      title: '封禁与申诉',
+      eyebrow: '用户管理',
+    },
     recharges: {
       title: '充值记录',
       eyebrow: '财务管理',
@@ -244,6 +248,7 @@ export default {
     billingDocuments: '账单与收据',
     refunds: '自助退款',
     accountDeletions: '账号注销',
+    bans: '封禁与申诉',
     recharges: '充值记录',
     mailDelivery: '邮件投递',
     aiAssistant: 'AI 助手',

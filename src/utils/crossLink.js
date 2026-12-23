@@ -141,6 +141,14 @@ export function toAbuseAlerts(id) {
   return { name: 'abuseAlerts', query: isLinkable(id) ? { user_id: String(id) } : {} }
 }
 
+/** 跳转到「封禁与申诉」并打开某用户的封禁详情（BansPage 读 user_id / user_email）。 */
+export function toBans(id, email) {
+  const query = {}
+  if (isLinkable(id)) query.user_id = String(id)
+  if (isLinkable(email)) query.user_email = String(email)
+  return { name: 'bans', query }
+}
+
 /** 跳转到「系统设置」的某个分组（如 'security'），与 SettingsPage 的 :category 路由参数对应。 */
 export function toSettings(category) {
   return { name: 'settings', params: isLinkable(category) ? { category } : {} }

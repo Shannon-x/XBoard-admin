@@ -3,6 +3,8 @@ import { ref, onMounted, computed, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Search, RefreshCw, MessageCircle, Paperclip, X } from 'lucide-vue-next'
+import BanDetail from '../components/bans/BanDetail.vue'
+import BanDialogs from '../components/bans/BanDialogs.vue'
 import SectionCard from '../components/common/SectionCard.vue'
 import BalanceLedgerDialog from '../components/users/BalanceLedgerDialog.vue'
 import {
@@ -24,8 +26,8 @@ import {
   getUserInfoById,
   updateManagedUser,
   resetManagedUserSecret,
-  banManagedUsers,
 } from '../services/users'
+import { APPEAL_CATEGORY } from '../services/bans'
 import { fetchManagedPlans } from '../services/plans'
 import { createPageSizePreference } from '../utils/pageSizePreference'
 
@@ -545,33 +547,35 @@ async function handleResetUserSecret() {
   }
 }
 
-async function handleToggleUserBan() {
+// 封禁 / 解封 / 驳回申诉的弹窗与用户管理、封禁与申诉页共用
+const banDialogs = ref(null)
+const banDetailRef = ref(null)
+
+const isAppealTicket = computed(function isAppealTicket() {
+  return detailData.value?.category === APPEAL_CATEGORY && detailData.value?.userId > 0
+})
+
+function handleToggleUserBan() {
   const user = ticketUser.value
   if (!user?.id) return
-  const willBan = !user.isBanned
-  const action = willBan ? '封禁' : '解封'
+  if (user.isBanned) banDialogs.value.openLift({ id: user.id, email: user.email })
+  else banDialogs.value.openBan({ id: user.id, email: user.email })
+}
+
+// 通过 / 驳回会往工单里写一条回复并关单，对话、列表和用户状态都要重拉
+async function handleBanChanged(userId) {
+  loadTickets()
+  loadTicketStat()
+  if (!detailData.value) return
   try {
-    await ElMessageBox.confirm(
-      `确定要${action}用户 ${user.email} 吗？`,
-      `${action}用户`,
-      { type: 'warning' },
-    )
-    ticketUserActionLoading.value = true
-    if (willBan) {
-      // 复用 UsersPage 的 banManagedUsers 参数格式
-      await banManagedUsers({ scope: 'selected', user_ids: [user.id] })
-    } else {
-      await updateManagedUser({ id: user.id, banned: 0 })
-    }
-    ElMessage.success(`已${action}`)
-    await loadTicketUser(user.id)
+    detailData.value = await fetchTicketDetail(detailData.value.id)
+    await nextTick()
+    scrollToBottom()
   } catch (err) {
-    if (err !== 'cancel') {
-      ElMessage.error(err?.message || '操作失败')
-    }
-  } finally {
-    ticketUserActionLoading.value = false
+    console.warn('[TicketsPage] 重新加载工单失败', err)
   }
+  loadTicketUser(userId)
+  banDetailRef.value?.reload()
 }
 
 async function handleCopyUserSubscribe() {
@@ -1005,6 +1009,17 @@ onMounted(function onMount() {
         <el-button class="ticket-dialog-close" :icon="X" text @click="detailDialogVisible = false" />
       </template>
 
+      <div v-if="isAppealTicket" class="ticket-ban-panel">
+        <BanDetail
+          ref="banDetailRef"
+          :user-id="detailData.userId"
+          in-ticket
+          @lift="banDialogs.openLift({ id: detailData.userId, email: detailData.userEmail })"
+          @reject="banDialogs.openReject($event)"
+          @edit="banDialogs.openEdit($event)"
+        />
+      </div>
+
       <div v-loading="detailLoading" class="ticket-chat-wrapper">
         <div class="ticket-chat-body">
           <div
@@ -1137,6 +1152,8 @@ onMounted(function onMount() {
 
     <!-- 余额流水 / 调账（与用户管理页共用同一个对话框） -->
     <BalanceLedgerDialog v-model="ledgerVisible" :user="ticketUser" @adjusted="handleLedgerAdjusted" />
+
+    <BanDialogs ref="banDialogs" @changed="handleBanChanged" />
   </section>
 </template>
 
@@ -1256,6 +1273,14 @@ onMounted(function onMount() {
   position: absolute;
   top: 16px;
   right: 16px;
+}
+
+/* 申诉工单：对话上方固定显示封禁情况和处理按钮，内容多时自己滚动，不挤掉对话 */
+.ticket-ban-panel {
+  max-height: 34vh;
+  padding: 12px 16px;
+  overflow-y: auto;
+  border-bottom: 1px solid var(--el-border-color-lighter);
 }
 
 .ticket-chat-wrapper {

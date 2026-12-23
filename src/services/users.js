@@ -213,11 +213,6 @@ export async function generateManagedUser(data) {
   return requestDashboardMutation(apiUrl, data)
 }
 
-export async function banManagedUsers(data) {
-  const apiUrl = buildSecureV2ApiUrl('user/ban')
-  return requestDashboardMutation(apiUrl, data)
-}
-
 /** 邮箱验证：action = verify（标记已验证）| send（重发验证邮件）| reset（重新要求验证） */
 export async function emailVerifyManagedUser(id, action) {
   const apiUrl = buildSecureV2ApiUrl('user/emailVerify')
