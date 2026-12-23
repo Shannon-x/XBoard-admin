@@ -3,6 +3,7 @@ import { defineStore } from "pinia";
 import {
   Activity,
   BadgeDollarSign,
+  Ban,
   Bot,
   BarChart3,
   Bell,
@@ -270,6 +271,7 @@ export const useAdminStore = defineStore("admin", () => {
       items: [
         { labelKey: "nav.users", icon: Users, routeName: "users" },
         { labelKey: "nav.tickets", icon: MessageSquare, routeName: "tickets" },
+        { labelKey: "nav.bans", icon: Ban, routeName: "bans" },
         { labelKey: "nav.accountDeletions", icon: UserX, routeName: "accountDeletions" },
         { labelKey: "nav.withdrawals", icon: BadgeDollarSign, routeName: "withdrawals" },
         { labelKey: "nav.periodCommission", icon: Repeat, routeName: "periodCommission" },

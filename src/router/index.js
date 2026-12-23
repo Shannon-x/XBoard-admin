@@ -34,6 +34,7 @@ const UsersPage = () => import('../views/UsersPage.vue')
 const WithdrawalsPage = () => import('../views/WithdrawalsPage.vue')
 const RefundsPage = () => import('../views/RefundsPage.vue')
 const AccountDeletionsPage = () => import('../views/AccountDeletionsPage.vue')
+const BansPage = () => import('../views/BansPage.vue')
 const PeriodCommissionPage = () => import('../views/PeriodCommissionPage.vue')
 const SecurityPage = () => import('../views/SecurityPage.vue')
 
@@ -93,6 +94,10 @@ const ROUTE_META_KEYS = {
   accountDeletions: {
     title: 'routes.accountDeletions.title',
     eyebrow: 'routes.accountDeletions.eyebrow',
+  },
+  bans: {
+    title: 'routes.bans.title',
+    eyebrow: 'routes.bans.eyebrow',
   },
   notices: {
     title: 'routes.notices.title',
@@ -297,6 +302,15 @@ const routes = [
         meta: {
           titleKey: ROUTE_META_KEYS.accountDeletions.title,
           eyebrowKey: ROUTE_META_KEYS.accountDeletions.eyebrow,
+        },
+      },
+      {
+        path: 'bans',
+        name: 'bans',
+        component: BansPage,
+        meta: {
+          titleKey: ROUTE_META_KEYS.bans.title,
+          eyebrowKey: ROUTE_META_KEYS.bans.eyebrow,
         },
       },
       {

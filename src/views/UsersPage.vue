@@ -1,16 +1,16 @@
 <script setup>
 import { ref, computed, nextTick, onMounted, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
-import { toAbuseAlerts, toAccessLogs, toAiAssistant, toPlan } from '../utils/crossLink'
+import { toAbuseAlerts, toAccessLogs, toAiAssistant, toBans, toPlan } from '../utils/crossLink'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Search, RefreshCw, Download, Plus, SlidersHorizontal, Mail, PlusCircle, X, HelpCircle } from 'lucide-vue-next'
+import BanDialogs from '../components/bans/BanDialogs.vue'
 import SectionCard from '../components/common/SectionCard.vue'
 import BalanceLedgerDialog from '../components/users/BalanceLedgerDialog.vue'
 import {
   fetchManagedUsers,
   updateManagedUser,
   generateManagedUser,
-  banManagedUsers,
   resetManagedUserSecret,
   emailVerifyManagedUser,
   destroyManagedUser,
@@ -522,7 +522,7 @@ function openEditDialog(user) {
     plan_id: user.planId,
     admin_group_ids: [...(user.adminGroupIds || [])],
     addon_chips: addonChipsOf(user),
-    banned: user.banned,
+    isBanned: user.isBanned,
     is_admin: user.isAdmin ? 1 : 0,
     is_staff: user.isStaff ? 1 : 0,
     commission_type: user.commissionType ?? 0,
@@ -564,7 +564,7 @@ async function saveEditForm() {
       payload.d = Math.round(Number(payload.d) * 1073741824)
     }
     // Ensure integer types for boolean-like fields
-    payload.banned = Number(payload.banned) || 0
+    delete payload.isBanned // 封禁状态不随表单保存，走 BanDialogs
     payload.is_admin = Number(payload.is_admin) || 0
     payload.is_staff = Number(payload.is_staff) || 0
     payload.commission_type = Number(payload.commission_type) || 0
@@ -585,19 +585,18 @@ async function saveEditForm() {
   }
 }
 
-async function handleBan(user) {
-  try {
-    await ElMessageBox.confirm(`确定要封禁用户 ${user.email} 吗？`, '封禁用户', {
-      type: 'warning',
-    })
-    await banManagedUsers({ scope: 'selected', user_ids: [user.id] })
-    ElMessage.success('用户已封禁')
-    loadUsers()
-  } catch (err) {
-    if (err !== 'cancel') {
-      ElMessage.error(err.message || '封禁失败')
-    }
-  }
+// 封禁 / 解封：弹窗里填原因、说明和要不要通知，用户编辑框里也走这一套
+const banDialogs = ref(null)
+
+function handleToggleBan(user) {
+  if (user.isBanned) banDialogs.value.openLift({ id: user.id, email: user.email })
+  else banDialogs.value.openBan({ id: user.id, email: user.email })
+}
+
+function handleBanChanged() {
+  // 封禁会重置会话、解封可能恢复套餐，编辑框里的旧值不能再保存回去
+  editDialogVisible.value = false
+  loadUsers()
 }
 
 const EMAIL_VERIFY_ACTIONS = {
@@ -1072,6 +1071,15 @@ onMounted(function onMount() {
                 @click.stop="router.push({ name: 'accountDeletions', query: { keyword: String(row.id) } })"
               >{{ row.statusText }}</el-tag>
             </el-tooltip>
+            <el-tooltip v-else-if="row.isBanned" content="查看封禁原因和申诉" placement="top">
+              <el-tag
+                :type="row.statusType"
+                effect="dark"
+                size="small"
+                class="x-link"
+                @click.stop="router.push(toBans(row.id, row.email))"
+              >{{ row.statusText }}</el-tag>
+            </el-tooltip>
             <el-tag v-else :type="row.statusType" effect="dark" size="small">{{ row.statusText }}</el-tag>
           </template>
         </el-table-column>
@@ -1166,7 +1174,8 @@ onMounted(function onMount() {
                   <el-dropdown-item v-if="!row.emailVerified" divided @click="handleEmailVerify(row, 'send')">发送邮箱验证邮件</el-dropdown-item>
                   <el-dropdown-item v-if="!row.emailVerified" @click="handleEmailVerify(row, 'verify')">标记邮箱已验证</el-dropdown-item>
                   <el-dropdown-item v-else divided @click="handleEmailVerify(row, 'reset')">重新要求验证邮箱</el-dropdown-item>
-                  <el-dropdown-item divided @click="handleDelete(row)" style="color:var(--el-color-danger)">删除</el-dropdown-item>
+                  <el-dropdown-item v-if="!row.accountDeleted" divided @click="handleToggleBan(row)">{{ row.isBanned ? '解封' : '封禁' }}</el-dropdown-item>
+                  <el-dropdown-item @click="handleDelete(row)" style="color:var(--el-color-danger)">删除</el-dropdown-item>
                 </el-dropdown-menu>
               </template>
             </el-dropdown>
@@ -1189,6 +1198,8 @@ onMounted(function onMount() {
 
     <!-- 余额流水 / 调账 -->
     <BalanceLedgerDialog v-model="ledgerDialogVisible" :user="ledgerUser" @adjusted="handleLedgerAdjusted" />
+
+    <BanDialogs ref="banDialogs" @changed="handleBanChanged" />
 
     <!-- 用户管理对话框 -->
     <el-dialog v-model="editDialogVisible" title="用户管理" width="min(480px, calc(100vw - 32px))" destroy-on-close>
@@ -1308,10 +1319,11 @@ onMounted(function onMount() {
         </el-form-item>
 
         <el-form-item label="账户状态">
-          <el-select v-model="editForm.banned" style="width:100%">
-            <el-option label="正常" :value="0" />
-            <el-option label="封禁" :value="1" />
-          </el-select>
+          <el-tag :type="editForm.isBanned ? 'danger' : 'success'" style="margin-right: 10px">{{ editForm.isBanned ? '已封禁' : '正常' }}</el-tag>
+          <el-button size="small" :type="editForm.isBanned ? 'success' : 'danger'" plain @click="handleToggleBan(editForm)">
+            {{ editForm.isBanned ? '解封' : '封禁' }}
+          </el-button>
+          <el-button v-if="editForm.isBanned" size="small" link type="primary" @click="router.push(toBans(editForm.id, editForm.email))">封禁详情</el-button>
         </el-form-item>
 
         <el-form-item>
